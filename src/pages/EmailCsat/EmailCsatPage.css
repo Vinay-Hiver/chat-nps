@@ -1,0 +1,35 @@
+/* Admin panel > an email inbox > CSAT (as in the product today) */
+.ecs-body { flex-direction: column; align-items: stretch; gap: 24px; max-width: none; }
+.ecs-body > .cs-group > .hot-radio-group { gap: 16px; }
+.ecs-split { display: flex; gap: 72px; align-items: flex-start; }
+.ecs-fields { flex: none; width: 420px; max-width: 100%; }
+.ecs-fields .hot-radio-group { gap: 8px; }
+
+/* Preview: a grey panel with the snippet card as it sits in the email */
+.ecs-preview { display: flex; flex: 1; justify-content: center; min-width: 0; max-width: 660px; margin-top: 56px; padding: 40px; box-sizing: border-box; border: 1px solid var(--slateBorderLight); border-radius: 16px; background: var(--slateSurfaceSubtle); }
+.ecs-card { display: flex; flex-direction: column; align-items: center; gap: 16px; box-sizing: border-box; width: 100%; padding: 28px 24px 24px; border: 1px solid var(--slateBorderLight); border-radius: 8px; background: var(--slateSurfaceWhite); box-shadow: 0 1px 3px color-mix(in srgb, var(--slateTextTitle) 6%, transparent); }
+.ecs-card__q { max-width: 280px; margin: 0; font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextTitle); text-align: center; overflow-wrap: anywhere; }
+.ecs-answers { display: flex; justify-content: center; gap: 16px; }
+.ecs-answer { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 76px; padding: 6px 8px; border: 1px solid transparent; border-radius: 8px; background: none; font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextSubtle); cursor: pointer; }
+.ecs-answer:hover { background: var(--slateSurfaceSubtle); }
+.ecs-answer--on { border-color: var(--primaryBorderDefault); background: var(--primarySurfaceSubtle); color: var(--primaryTextLabel); }
+.ecs-answer__emoji { font-size: 22px; line-height: 1; }
+.ecs-style { display: flex; flex-direction: column; gap: 12px; }
+.ecs-labels { display: flex; flex-direction: column; gap: 12px; padding-left: 36px; }
+/* Text Snippet: filled coloured labels in a row */
+.ecs-answers--text { gap: 8px; }
+.ecs-answers--text .ecs-answer { min-width: 108px; height: 20px; padding: 0 10px; border: 0; border-radius: 4px; line-height: 20px; color: var(--slateTextTitle); }
+.ecs-answers--text .ecs-answer--good { background: var(--pastelGreenSurfaceDefault); }
+.ecs-answers--text .ecs-answer--okay { background: var(--pastelOrangeSurfaceDefault); }
+.ecs-answers--text .ecs-answer--bad { background: var(--pastelRedSurfaceDefault); }
+.ecs-answers--text .ecs-answer:hover { filter: brightness(0.96); }
+.ecs-answers--text .ecs-answer--on { color: var(--slateTextTitle); box-shadow: 0 0 0 2px var(--slateSurfaceWhite), 0 0 0 4px var(--primaryBorderDefault); }
+.ecs-comment { box-sizing: border-box; width: 100%; height: 112px; padding: 10px 12px; border: 1px solid var(--slateBorderLight); border-radius: 6px; resize: none; font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
+.ecs-comment::placeholder { color: var(--slateTextSubtle); }
+.ecs-comment:focus { outline: none; border-color: var(--primaryBorderDefault); }
+.ecs-submit { height: 32px; padding: 0 28px; border: 0; border-radius: 4px; background: var(--primarySurfaceDefault); font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateSurfaceWhite); cursor: pointer; }
+.ecs-submit:disabled { cursor: default; opacity: 0.6; }
+.ecs-thanks { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 0; text-align: center; }
+.ecs-thanks p { margin: 0; font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextTitle); }
+.ecs-again { padding: 0; border: 0; background: none; font: var(--fontWeightRegular) 12px/18px var(--fontFamily); color: var(--primaryTextLabel); cursor: pointer; }
+@media (max-width: 1100px) { .ecs-split { flex-direction: column; gap: 24px; } .ecs-preview { margin-top: 0; max-width: none; align-self: stretch; } }

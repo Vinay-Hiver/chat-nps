@@ -1,0 +1,54 @@
+/* Admin panel > a Slack inbox > CSAT (as in the product today) */
+.scs-body { max-width: none; gap: 48px; }
+.scs-form { flex: none; width: 520px; max-width: 100%; }
+.scs-form .cs-group > .hot-radio-group { gap: 12px; }
+.scs-form .hot-radio-group__label { margin-bottom: 4px; font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
+.scs-form .hot-radio { align-items: flex-start; }
+
+/* Bot avatar box, under "The Hiver Omni app" */
+.scs-avatar { display: flex; flex-direction: column; gap: 10px; margin-left: 28px; padding: 14px 16px; border-radius: 8px; background: var(--slateSurfaceSubtle); }
+.scs-avatar__label { font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
+.scs-avatar__row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.scs-avatar__opt { display: inline-flex; padding: 2px; border: 2px solid transparent; border-radius: 9999px; background: none; cursor: pointer; }
+.scs-avatar__opt:hover { border-color: var(--slateBorderDefault); }
+.scs-avatar__opt--on, .scs-avatar__opt--on:hover { border-color: var(--primaryBorderDefault); }
+.scs-avatar__upload { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 1px solid var(--slateBorderLight); border-radius: 9999px; background: var(--slateSurfaceWhite); color: var(--slateIconsSubtle); cursor: pointer; }
+.scs-avatar__upload:hover { color: var(--slateTextBody); border-color: var(--slateBorderDefault); }
+.scs-avatar__hint { font: var(--fontWeightRegular) 12px/18px var(--fontFamily); color: var(--slateTextSubtle); }
+
+/* Bot avatars: four ready-made colours, or an uploaded image */
+.scs-bot { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; border-radius: 9999px; object-fit: cover; }
+.scs-bot--blue { background: var(--primarySurfaceSubtle); color: var(--primarySurfaceDefault); }
+.scs-bot--green { background: var(--pastelGreenSurfaceSubtle); color: var(--pastelGreenTextBody); }
+.scs-bot--orange { background: var(--pastelOrangeSurfaceSubtle); color: var(--pastelOrangeTextBody); }
+.scs-bot--pink { background: var(--pastelRedSurfaceSubtle); color: var(--pastelRedTextBody); }
+
+/* Preview: the Slack thread */
+.scs-preview { position: sticky; top: 0; display: flex; flex: 1; flex-direction: column; align-items: center; gap: 12px; max-width: 520px; margin-left: auto; padding: 20px; border-radius: 12px; background: var(--slateSurfaceSubtle); }
+.scs-preview__caption { font: var(--fontWeightRegular) 13px/18px var(--fontFamily); color: var(--slateTextSubtle); }
+.scs-thread { display: flex; flex-direction: column; width: 100%; border-radius: 8px; background: var(--slateSurfaceWhite); font-family: 'Inter', var(--fontFamily); }
+.scs-thread__head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--slateBorderLight); }
+.scs-thread__title { font: 700 15px/22px 'Inter', var(--fontFamily); color: var(--slateTextTitle); }
+.scs-thread__icons { display: inline-flex; gap: 16px; color: var(--slateTextBody); }
+.scs-thread__body { display: flex; flex-direction: column; gap: 16px; padding: 16px; }
+.scs-msg { display: flex; gap: 10px; }
+.scs-msg > .scs-bot, .scs-msg > .scs-person { width: 36px; height: 36px; border-radius: 8px; }
+.scs-person { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; background: var(--primaryPurpleSurfaceDefault); color: var(--slateSurfaceWhite); }
+.scs-person--member { background: var(--pastelOrangeSurfaceDark); font: var(--fontWeightMedium) 15px/1 var(--fontFamily); }
+.scs-msg__main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.scs-msg__top { display: flex; align-items: center; gap: 6px; }
+.scs-msg__name { font: 700 14px/20px 'Inter', var(--fontFamily); color: var(--slateTextTitle); }
+.scs-msg__badge { padding: 0 4px; border-radius: 3px; background: var(--slateSurfaceSubtle100Hover); font: 600 10px/16px 'Inter', var(--fontFamily); color: var(--slateTextSubtle); }
+.scs-msg__time { font: var(--fontWeightRegular) 12px/18px 'Inter', var(--fontFamily); color: var(--slateTextSubtle); }
+.scs-msg__text { font: var(--fontWeightRegular) 14px/20px 'Inter', var(--fontFamily); color: var(--slateTextTitle); overflow-wrap: anywhere; }
+.scs-faces { display: flex; gap: 8px; margin-top: 8px; }
+.scs-face { flex: 1; height: 32px; border: 1px solid var(--slateBorderLight); border-radius: 6px; background: var(--slateSurfaceWhite); font-size: 16px; line-height: 1; cursor: pointer; }
+.scs-face:hover { background: var(--slateSurfaceSubtle); }
+.scs-face--on { border-color: var(--primaryBorderDefault); background: var(--primarySurfaceSubtle); }
+.scs-reply { display: flex; flex-direction: column; gap: 12px; margin: 8px 16px 16px; padding: 10px 12px; border: 1px solid var(--slateBorderLight); border-radius: 8px; }
+.scs-reply__placeholder { min-height: 40px; font: var(--fontWeightRegular) 14px/20px 'Inter', var(--fontFamily); color: var(--slateTextSubtle); }
+.scs-reply__tools { display: flex; align-items: center; gap: 14px; color: var(--slateTextBody); }
+.scs-reply__plus { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 9999px; background: var(--slateSurfaceSubtle100Hover); }
+.scs-reply__sep { width: 1px; height: 16px; background: var(--slateBorderLight); }
+.scs-reply__spacer { flex: 1; }
+@media (max-width: 1100px) { .scs-body { flex-direction: column; } .scs-preview { margin-left: 0; align-self: stretch; max-width: none; } }

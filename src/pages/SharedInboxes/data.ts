@@ -23,15 +23,18 @@ export type InboxChannel = {
   inboxes: Inbox[]
 }
 
-/** The channels in the Shared Inboxes sub-nav, in order, with one chat inbox, Chat-Support; the other channels are empty. */
+/**
+ * The channels in the Shared Inboxes sub-nav, in order (as in HOT-Figma-Storybook). One inbox each for Email, Slack and
+ * Chat, the channels NPS covers; the other channels are empty.
+ */
 export const sharedInboxChannels: InboxChannel[] = [
   {
     id: 'email', label: 'Email Inboxes', singular: 'Email Inbox', icon: 'mailbox',
-    inboxes: [],
+    inboxes: [{ id: 'email-support', name: 'Customer Support', email: 'support@northwind.io', accountType: 'Outlook Shared Mailbox' }],
   },
   {
     id: 'slack', label: 'Slack Inboxes', singular: 'Slack Inbox', icon: 'slack',
-    inboxes: [],
+    inboxes: [{ id: 'slack-escalations', name: 'Customer Escalations' }],
   },
   {
     id: 'chat', label: 'Chat Inboxes', singular: 'Chat Inbox', icon: 'chatinbox',

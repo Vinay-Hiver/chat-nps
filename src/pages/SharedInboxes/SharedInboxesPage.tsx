@@ -18,8 +18,13 @@ import { sharedInboxChannels } from './data'
 import type { Inbox } from './data'
 import { WidgetDesignPage } from '../WidgetDesign/WidgetDesignPage'
 import { ChatCsatPage } from '../ChatCsat/ChatCsatPage'
+import { EmailCsatPage } from '../EmailCsat/EmailCsatPage'
+import { SlackCsatPage } from '../SlackCsat/SlackCsatPage'
 import { CreateChatInboxPage } from '../CreateChatInbox/CreateChatInboxPage'
 import './SharedInboxesPage.css'
+
+/** The channels with NPS: their inboxes open on the CSAT page. */
+const NPS_CHANNELS: SubNavChannelId[] = ['email', 'slack', 'chat']
 
 function ChannelIcon({ icon }: { icon: IconName }) {
   return <Icon name={icon} size={16} />
@@ -101,15 +106,15 @@ export function SharedInboxesPage({ channel: initialChannel = 'email', inboxId, 
         onSwitch={(id) => { const next = (lists[open.channel] ?? []).find((i) => i.id === id); if (next) setOpen({ channel: open.channel, inbox: next }) }}
       />
     )
-    content = selected.id === 'widgetDesign' ? <WidgetDesign /> : open.channel === 'chat' && selected.id === 'csat' ? <ChatCsatPage /> : (
+    content = selected.id === 'widgetDesign' ? <WidgetDesign /> : open.channel === 'chat' && selected.id === 'csat' ? <ChatCsatPage /> : open.channel === 'email' && selected.id === 'csat' ? <EmailCsatPage key={open.inbox.id} /> : open.channel === 'slack' && selected.id === 'csat' ? <SlackCsatPage key={open.inbox.id} /> : (
       <div className="hot-shared-inboxes__page">
         <PageBar title={selected.label} />
         <div className="hot-shared-inboxes__placeholder">{selected.label} page</div>
       </div>
     )
   } else {
-    // This prototype is about chat: the other channels keep their hover state but do nothing on click.
-    subNav = <SubNav title="Shared Inboxes" items={sharedInboxChannels.map((c) => ({ id: c.id, label: c.label, icon: c.icon }))} value={channel.id} onChange={(id) => { if (id === 'chat') setChannelId('chat') }} />
+    // NPS covers Email, Slack and Chat: those open; the other channels keep their hover state but do nothing on click.
+    subNav = <SubNav title="Shared Inboxes" items={sharedInboxChannels.map((c) => ({ id: c.id, label: c.label, icon: c.icon }))} value={channel.id} onChange={(id) => { if (NPS_CHANNELS.includes(id as SubNavChannelId)) setChannelId(id as SubNavChannelId) }} />
     content = (
       <>
         <PageBar title={channel.label} action={<Button variant="primary" size="sm" onClick={channel.id === 'chat' ? () => setCreating(true) : undefined}>{`Create ${channel.singular}`}</Button>} />
@@ -117,7 +122,7 @@ export function SharedInboxesPage({ channel: initialChannel = 'email', inboxId, 
           {inboxes.length > 0 ? (
             <Table
               aria-label={channel.label} columns={columns} rows={inboxes} getRowId={(r) => r.id}
-              onRowClick={(r) => { setOpen({ channel: channel.id, inbox: r }); if (channel.id === 'chat') setPage('csat') }}
+              onRowClick={(r) => { setOpen({ channel: channel.id, inbox: r }); if (NPS_CHANNELS.includes(channel.id)) setPage('csat') }}
               rowActions={[{ icon: 'delete', label: 'Delete', onClick: (r) => setLists((l) => ({ ...l, [channel.id]: l[channel.id].filter((i) => i.id !== r.id) })) }]}
             />
           ) : (
