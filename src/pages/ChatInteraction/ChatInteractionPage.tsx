@@ -7,7 +7,8 @@ import { DotsVertical } from '../WidgetDesign/WidgetDesignPage'
 import { DEFAULT_START_LABEL, launcherImage, loadSettings } from '../WidgetDesign/widgetSettings'
 import { ME, addLiveMessage, createLiveChat, readLiveChats, subscribeLiveChats, updateLiveChat, useLiveChats } from '../Conversations/liveChats'
 import type { LiveChat, LiveMessage } from '../Conversations/liveChats'
-import { loadCsat } from '../ChatCsat/settings'
+import { loadCsat, markNpsAsked, questionFor } from '../ChatCsat/settings'
+import type { SurveyType } from '../ChatCsat/settings'
 import { Survey } from '../ChatCsat/SurveyPreview'
 import '../WidgetDesign/WidgetDesignPage.css'
 import '../ChatCsat/ChatCsatPage.css'
@@ -58,6 +59,8 @@ export function ChatInteractionPage() {
   const [s] = useState(loadSettings)
   // The survey saved in Admin › Chat-Support › CSAT (rating or NPS, with its wording and order).
   const [csat] = useState(loadCsat)
+  // The question this chat ends with: NPS when it's on and the visitor is due, the rating otherwise (one per chat).
+  const [question, setQuestion] = useState<SurveyType>('rating')
   const [open, setOpen] = useState(false)
   const [closing, setClosing] = useState(false)
   const [stage, setStage] = useState<Stage>('home')
@@ -171,7 +174,14 @@ export function ChatInteractionPage() {
     step.current = 'done'
     // Ended here, Hiver marks it closed too (an agent's close is already recorded).
     if (chatId.current) updateLiveChat(chatId.current, (c) => ({ closed: c.closed ?? { by: 'visitor', at: Date.now() } }))
-    later(600, () => { push({ text: 'Conversation Closed' }); setStage(csat.enabled ? 'closed' : 'thanks') })
+    later(600, () => {
+      push({ text: 'Conversation Closed' })
+      const q = questionFor(csat)
+      setQuestion(q)
+      // Instead of the rating: asked now. After the rating: asked only once the NPS step actually shows.
+      if (csat.enabled && q === 'nps' && csat.npsMode !== 'after') markNpsAsked()
+      setStage(csat.enabled ? 'closed' : 'thanks')
+    })
   }
 
   const startChat = () => {
@@ -424,7 +434,7 @@ export function ChatInteractionPage() {
                 {msgGroups}
                 {typing && <div className="hot-ci-msg hot-ci-msg--in hot-ci-msg--first"><span className="hot-ci-bubble hot-ci-typing" aria-label="Agent is typing"><span className="hot-ci-dots"><i /><i /><i /></span></span></div>}
                 {(stage === 'closed' || (stage === 'thanks' && csat.enabled)) && (
-                  <div className="hot-ci-survey"><Survey key={surveyKey} settings={csat} onDone={() => setStage('thanks')} /></div>
+                  <div className="hot-ci-survey"><Survey key={surveyKey} settings={{ ...csat, type: question }} onNpsShown={markNpsAsked} onDone={() => setStage('thanks')} /></div>
                 )}
                 {stage === 'thanks' && !csat.enabled && <div className="hot-ci-thanks">Thanks for chatting with us.</div>}
               </div>

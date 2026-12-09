@@ -196,3 +196,9 @@
 .ap-groupfilter { display: inline-flex; align-items: center; gap: 8px; }
 .ap-groupfilter__label { font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextSubtle); }
 .ap-groupmenu .hot-dropdown { width: 160px; }
+
+/* Omni NPS report: passives in grey */
+.ap-omni .ap-card--passive .ap-card__face { background: var(--slateSurfaceSubtle200); }
+.ap-omni .ap-card--passive .ap-card__body { background: var(--slateSurfaceSubtle); }
+.ap-omni__channel { display: inline-flex; align-items: center; gap: 8px; }
+.ap-omni .ap-head__tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

@@ -12,8 +12,16 @@ export const NPS_PERIOD_MAX = 365
 export type CsatSettings = {
   /** Ask a question when the chat ends. */
   enabled: boolean
-  /** One question per widget: today's rating, or NPS. Never both. */
+  /**
+   * 'rating': every chat ends with the conversation rating. 'nps': the rating stays, and a chat whose contact is due
+   * (not asked NPS within `npsPeriod` days) ends with the NPS question instead. Still one question per chat.
+   */
   type: SurveyType
+  /**
+   * With NPS on, what the due chat gets: 'replace' = NPS instead of the rating; 'after' = the rating as usual, then
+   * NPS as a follow-up step once the rating is submitted.
+   */
+  npsMode: 'replace' | 'after'
   /** NPS question wording. */
   npsQuestion: string
   /** Which end of the 0–10 scale comes first. */
@@ -45,6 +53,7 @@ export const LIMITS = { question: 50, npsQuestion: 150, answer: 20, placeholder:
 export const DEFAULT_CSAT: CsatSettings = {
   enabled: true,
   type: 'rating',
+  npsMode: 'replace',
   npsQuestion: RATING_QUESTION,
   npsOrder: 'bad-first',
   npsPeriod: 90,
@@ -66,8 +75,23 @@ export const DEFAULT_CSAT: CsatSettings = {
 /** Fields the survey can't show empty. */
 export const REQUIRED: (keyof CsatSettings)[] = ['ratingQuestion', 'ratingBad', 'ratingOkay', 'ratingGood', 'ratingButton', 'ratingThanks', 'npsQuestion', 'npsLowLabel', 'npsHighLabel', 'npsButton', 'npsThanks']
 export const missing = (s: CsatSettings, k: keyof CsatSettings) => typeof s[k] === 'string' && !(s[k] as string).trim()
-/** Only the fields for the chosen question type block saving. */
-export const hasErrors = (s: CsatSettings) => s.enabled && REQUIRED.filter((k) => k.startsWith(s.type)).some((k) => missing(s, k))
+/** The rating's fields always block saving (every chat can end with it); NPS's only when NPS is on. */
+export const hasErrors = (s: CsatSettings) => s.enabled && REQUIRED.filter((k) => k.startsWith('rating') || (s.type === 'nps' && k.startsWith('nps'))).some((k) => missing(s, k))
+
+/** When this browser's visitor was last asked the NPS question (prototype stand-in for the contact's record). */
+const NPS_ASKED_KEY = 'hot-nps-last-asked'
+const DAY_MS = 86_400_000
+/** Which question a chat ends with: NPS when it's on and the visitor is due, the rating otherwise. */
+export function questionFor(s: CsatSettings): SurveyType {
+  if (s.type !== 'nps') return 'rating'
+  try {
+    const last = Number(localStorage.getItem(NPS_ASKED_KEY) ?? 0)
+    return !last || Date.now() - last >= s.npsPeriod * DAY_MS ? 'nps' : 'rating'
+  } catch { return 'nps' }
+}
+export function markNpsAsked() { try { localStorage.setItem(NPS_ASKED_KEY, String(Date.now())) } catch { /* ignore */ } }
+/** Lets the prototype ask NPS again straight away. */
+export function resetNpsAsked() { try { localStorage.removeItem(NPS_ASKED_KEY) } catch { /* ignore */ } }
 
 export type NpsGroup = 'promoter' | 'passive' | 'detractor'
 export const npsGroup = (score: number): NpsGroup => (score >= 9 ? 'promoter' : score >= 7 ? 'passive' : 'detractor')

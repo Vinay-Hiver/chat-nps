@@ -1,0 +1,44 @@
+/* Prototype controls: deliberately plain so nobody mistakes it for a design. */
+.pc-fab { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px dashed var(--slateBorderDark); border-radius: 6px; background: var(--warningSurfaceSubtle); font: var(--text-body-sm-regular); color: var(--slateTextTitle); cursor: pointer; }
+.pc { position: fixed; right: 20px; bottom: 64px; z-index: 60; display: flex; flex-direction: column; width: 380px; max-height: calc(100vh - 96px); border: 1px dashed var(--slateBorderDark); border-radius: 6px; background: var(--slateSurfaceWhite); box-shadow: 0 6px 20px color-mix(in srgb, var(--slateTextTitle) 15%, transparent); font: var(--text-body-sm-regular); color: var(--slateTextTitle); }
+.pc__head { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 40px 10px 12px; border-bottom: 1px dashed var(--slateBorderDefault); background: var(--warningSurfaceSubtle); }
+.pc__x { position: absolute; top: 8px; right: 8px; display: inline-flex; padding: 4px; border: 0; background: none; color: var(--slateIconsSubtle); cursor: pointer; }
+.pc__body { display: flex; flex-direction: column; gap: 10px; padding: 12px; overflow: auto; }
+.pc__row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pc__row select { min-width: 0; padding: 4px; font: inherit; }
+.pc__pair { display: flex; gap: 8px; }
+.pc__pair > * { flex: 1; }
+.pc__muted { color: var(--slateTextSubtle); }
+.pc__situation { margin: -4px 0 0; }
+.pc__list { display: flex; flex-direction: column; gap: 6px; }
+.pc__contact { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-left: 3px solid var(--slateBorderDark); background: var(--slateSurfaceSubtle); }
+.pc__contact--due { border-left-color: var(--successBorderDefault); }
+.pc__contact--waiting { border-left-color: var(--warningBorderDefault); }
+.pc__contact--notdue { border-left-color: var(--blueBorderDefault); }
+.pc__contact--notasked, .pc__contact--off { border-left-color: var(--slateBorderDark); }
+.pc__group { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px dashed var(--slateBorderDefault); }
+.pc__group select, .pc__pair select { min-width: 0; padding: 4px; font: inherit; }
+.pc__link { align-self: flex-start; padding: 0; border: 0; background: none; font: inherit; color: var(--primaryTextLabel); text-decoration: underline; cursor: pointer; }
+.pc__log { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--slateBorderDefault); }
+.pc__entry { display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid var(--slateBorderLight); }
+
+/* Viewer for the survey screens */
+.pc-viewer { position: fixed; inset: 0; z-index: 55; display: flex; flex-direction: column; background: var(--slateSurfaceSubtle200); }
+.pc-viewer__bar { display: flex; align-items: center; gap: 12px; padding: 10px 56px 10px 16px; border-bottom: 1px dashed var(--slateBorderDark); background: var(--warningSurfaceSubtle); font: var(--text-body-sm-regular); color: var(--slateTextTitle); }
+.pc-viewer__bar .pc__x { top: 10px; right: 12px; }
+.pc-viewer__spacer { flex: 1; }
+.pc-seg { display: inline-flex; border: 1px solid var(--slateBorderDark); border-radius: 4px; overflow: hidden; }
+.pc-seg button { padding: 4px 10px; border: 0; background: var(--slateSurfaceWhite); font: inherit; color: var(--slateTextBody); cursor: pointer; }
+.pc-seg button + button { border-left: 1px solid var(--slateBorderDark); }
+.pc-seg button[aria-pressed="true"] { background: var(--slateSurfaceDark600); color: var(--slateSurfaceWhite); }
+.pc-viewer__stage { display: flex; flex: 1; justify-content: center; min-height: 0; padding: 24px; overflow: auto; }
+.pc-viewer__device { box-sizing: border-box; flex: none; max-width: 100%; background: var(--slateSurfaceWhite); box-shadow: 0 0 0 1px var(--slateBorderLight); }
+.pc-viewer__device--desktop { width: 1440px; min-height: 100%; }
+.pc-viewer__device--mobile { width: 375px; min-height: 720px; }
+.pc-viewer__device--chat { padding: 0; overflow: hidden; }
+.pc-viewer__device--chat.pc-viewer__device--desktop { height: 820px; min-height: 0; }
+.pc-viewer__device--chat.pc-viewer__device--mobile { height: 720px; }
+.pc-viewer__device--email { padding: 24px; background: var(--slateSurfaceSubtle); }
+.pc-viewer__device--mobile.pc-viewer__device--email { padding: 0; }
+.pc-viewer__device--mobile .on-mail { border-radius: 0; }
+.pc-viewer__mail { display: flex; justify-content: center; }

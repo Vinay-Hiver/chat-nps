@@ -6,13 +6,13 @@ import type { CsatSettings } from './settings'
 import { Icon } from '../../icons/Icon'
 import { DEFAULT_START_LABEL } from '../WidgetDesign/widgetSettings'
 
-type Props = { settings: CsatSettings }
+type Props = { settings: CsatSettings; /** With NPS after the rating: which step the preview opens on. */ startAt?: 'rating' | 'nps' }
 
 /**
  * The visitor's widget at the moment the chat ends, drawn from the draft settings. The survey can be answered here,
  * so the admin can try the visitor's side end to end.
  */
-export function SurveyPreview({ settings: s }: Props) {
+export function SurveyPreview({ settings: s, startAt }: Props) {
   const style = { '--widget-color': 'var(--primarySurfaceDefault)' } as CSSProperties
   return (
     <div className="wp cs-wp" style={style}>
@@ -27,7 +27,7 @@ export function SurveyPreview({ settings: s }: Props) {
         </div>
         <div className="cs-end">
           <div className="wp-chat__system cs-closed">Conversation closed</div>
-          {s.enabled && <Survey settings={s} />}
+          {s.enabled && <Survey settings={s} startAt={startAt} />}
         </div>
       </div>
       <div className="wp-launcher-row"><span className="wp-launcher cs-launcher" aria-label="Close chat"><Icon name="close" size={16} style={{ width: 20, height: 20 }} /></span></div>
@@ -36,7 +36,18 @@ export function SurveyPreview({ settings: s }: Props) {
 }
 
 /** `onDone` runs when the visitor submits; `onRestart` when they start a new conversation from the thank-you screen. */
-type SurveyProps = { settings: CsatSettings; onDone?: () => void; onRestart?: () => void }
+type SurveyProps = {
+  settings: CsatSettings
+  onDone?: () => void
+  onRestart?: () => void
+  /** NPS after the rating: the step to open on (the preview can open on NPS), and a call when the NPS step shows. */
+  startAt?: 'rating' | 'nps'
+  onNpsShown?: () => void
+  /** Rating only: hand over to the next step on Submit instead of showing the thanks. */
+  handOff?: boolean
+  /** NPS only: shown as the follow-up step, with "One more question" and Skip. */
+  onSkip?: () => void
+}
 
 /**
  * After Submit the card keeps its size and colour: the tick animation plays once with the thank-you message under it,
@@ -68,14 +79,28 @@ function SurveyThanks({ text, height, onRestart }: { text: string; height?: numb
 
 /** The survey the saved settings ask for: the 0–10 scale for NPS, the three faces otherwise. */
 export function Survey(props: SurveyProps) {
+  if (props.settings.type === 'nps' && props.settings.npsMode === 'after') return <FollowUpSurvey {...props} />
   return props.settings.type === 'nps' ? <NpsSurvey {...props} /> : <RatingSurvey {...props} />
+}
+
+/**
+ * NPS after the rating: the usual rating first; once it's submitted, NPS shows as "One more question" with Skip. Skipping
+ * ends on the rating's thank-you; answering ends on NPS's. If the rating isn't submitted, NPS never shows.
+ */
+function FollowUpSurvey({ settings, startAt = 'rating', onDone, onRestart, onNpsShown }: SurveyProps) {
+  const [step, setStep] = useState<'rating' | 'nps' | 'skipped'>(startAt)
+  useEffect(() => { if (step === 'nps') onNpsShown?.() }, [step]) // eslint-disable-line react-hooks/exhaustive-deps
+  const restart = () => { setStep(startAt); onRestart?.() }
+  if (step === 'rating') return <RatingSurvey settings={settings} handOff onDone={() => setStep('nps')} />
+  if (step === 'nps') return <NpsSurvey settings={settings} onSkip={() => { setStep('skipped'); onDone?.() }} onDone={onDone} onRestart={restart} />
+  return <SurveyThanks text={shown(settings, 'ratingThanks')} onRestart={restart} />
 }
 
 /** Shows the admin's text, or the default while a field is empty. */
 const shown = (s: CsatSettings, k: keyof CsatSettings) => (String(s[k]).trim() || String(DEFAULT_CSAT[k]))
 
 /** Conversation rating: three faces with their labels, in the admin's order, then a comment box and the button. */
-export function RatingSurvey({ settings: s, onDone, onRestart }: SurveyProps) {
+export function RatingSurvey({ settings: s, onDone, onRestart, handOff }: SurveyProps) {
   const [pick, setPick] = useState<string | null>(null)
   const [done, setDone] = useState(false)
   const card = useRef<HTMLDivElement>(null)
@@ -99,13 +124,13 @@ export function RatingSurvey({ settings: s, onDone, onRestart }: SurveyProps) {
         ))}
       </div>
       <textarea className="cs-comment cs-comment--tall" placeholder={shown(s, 'ratingPlaceholder')} aria-label="Comments" />
-      <button type="button" className="cs-submit cs-submit--full" disabled={!pick} onClick={() => { setHeight(card.current?.offsetHeight); setDone(true); onDone?.() }}>{shown(s, 'ratingButton')}</button>
+      <button type="button" className="cs-submit cs-submit--full" disabled={!pick} onClick={() => { setHeight(card.current?.offsetHeight); if (!handOff) setDone(true); onDone?.() }}>{shown(s, 'ratingButton')}</button>
     </div>
   )
 }
 
 /** NPS: a joined 0–10 scale in the admin's order with the end labels under it, then a comment box and the button. */
-export function NpsSurvey({ settings: s, onDone, onRestart }: SurveyProps) {
+export function NpsSurvey({ settings: s, onDone, onRestart, onSkip }: SurveyProps) {
   const [score, setScore] = useState<number | null>(null)
   const [done, setDone] = useState(false)
   const card = useRef<HTMLDivElement>(null)
@@ -116,6 +141,7 @@ export function NpsSurvey({ settings: s, onDone, onRestart }: SurveyProps) {
   if (done) return <SurveyThanks text={shown(s, 'npsThanks')} height={height} onRestart={() => { setDone(false); setScore(null); onRestart?.() }} />
   return (
     <div className="cs-card" ref={card}>
+      {onSkip && <span className="cs-card__eyebrow">One more question</span>}
       <p className="cs-card__question" id="cs-nps-q">{shown(s, 'npsQuestion')}</p>
       <div className="cs-nps">
         <div className="cs-nps__scale" role="radiogroup" aria-labelledby="cs-nps-q">
@@ -130,6 +156,7 @@ export function NpsSurvey({ settings: s, onDone, onRestart }: SurveyProps) {
       </div>
       <textarea className="cs-comment cs-comment--tall" maxLength={COMMENT_MAX} placeholder={shown(s, 'npsPlaceholder')} aria-label="Comments" />
       <button type="button" className="cs-submit cs-submit--full" disabled={score === null} onClick={() => { setHeight(card.current?.offsetHeight); setDone(true); onDone?.() }}>{shown(s, 'npsButton')}</button>
+      {onSkip && <button type="button" className="cs-skip" onClick={onSkip}>Skip</button>}
     </div>
   )
 }

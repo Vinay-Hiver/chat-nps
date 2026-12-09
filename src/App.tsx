@@ -1,8 +1,6 @@
-// Opens on Admin Panel > Shared Inbox > Chat Inboxes. The Main nav switches between Conversations, Customers, Analytics and the Admin Panel.
-// Chat NPS (Product Spec: NPS style chat CSAT): Admin › Chat-Support › CSAT sets the question; answers show in Conversations
-// (thread and the NPS section of the right panel), Customers (Accounts, Contacts, an account) and Analytics › NPS.
-// /chat-interaction is the visitor's side: an empty page with the launcher and the full chat flow.
-// /options opens straight on Chat-Support > Widget Design with the four layout options and their switcher.
+// Omni NPS prototype (Product Spec: Omni NPS + Prototype guide). Opens on Admin Panel › Self service › NPS.
+// Main nav switches between Conversations, Customers, Analytics (Reports › NPS is the account-level report) and the Admin Panel.
+// /chat-interaction is the visitor's side of the earlier chat NPS; /options opens Widget Design with its layout options.
 import { useState } from 'react'
 import { AnalyticsPage } from './pages/Analytics/AnalyticsPage'
 import { ConversationsPage } from './pages/Conversations/ConversationsPage'
@@ -11,26 +9,52 @@ import type { NavTarget } from './pages/Nps/nav'
 import { SharedInboxesPage } from './pages/SharedInboxes'
 import { WidgetDesignOptionsPage } from './pages/WidgetDesignOptions/WidgetDesignOptionsPage'
 import { ChatInteractionPage } from './pages/ChatInteraction/ChatInteractionPage'
+import { NpsProvider } from './pages/OmniNps/store'
+import { NpsAdminPage } from './pages/OmniNps/NpsAdminPage'
+import { adminSections } from './pages/OmniNps/adminSections'
+import { AdminSidebar } from './patterns/AdminSidebar'
+import { MainNav } from './patterns/MainNav'
+import { navSampleFooterItems, navSampleItems } from './patterns/MainNav/sampleData'
+import { PageLayout } from './patterns/PageLayout'
 
 const path = window.location.pathname.replace(/\/$/, '')
 const isOptions = path === '/options'
 
 type Page = 'conversations' | 'admin' | 'customers' | 'analytics'
 const PAGES: Page[] = ['conversations', 'admin', 'customers', 'analytics']
+/** The Admin Panel items that open something; the rest of the menu is shown but does nothing. */
+type AdminItem = 'nps' | 'shared-inbox'
 
 export default function App() {
+  if (path === '/chat-interaction') return <ChatInteractionPage />
+  return <NpsProvider><Screens /></NpsProvider>
+}
+
+function Screens() {
   // `visit` changes on every navigation, so a link to another account or conversation re-opens the page there.
   const [route, setRoute] = useState<{ page: Page; target?: NavTarget; visit: number }>({ page: 'admin', visit: 0 })
+  const [adminItem, setAdminItem] = useState<AdminItem>(isOptions ? 'shared-inbox' : 'nps')
   const navigate = (id: string, target?: NavTarget) => {
     if (PAGES.includes(id as Page)) setRoute((r) => ({ page: id as Page, target, visit: r.visit + 1 }))
   }
+  const onAdminNavigate = (id: string) => { if (id === 'nps' || id === 'shared-inbox') setAdminItem(id) }
   const key = route.visit
-  if (path === '/chat-interaction') return <ChatInteractionPage />
-  if (route.page === 'admin' && isOptions) {
-    return <SharedInboxesPage channel="chat" inboxId="chat-support" settingsItem="widgetDesign" widgetDesign={WidgetDesignOptionsPage} onNavigate={navigate} />
-  }
   if (route.page === 'customers') return <CustomersPage key={key} onNavigate={navigate} target={route.target} />
   if (route.page === 'analytics') return <AnalyticsPage key={key} onNavigate={navigate} />
   if (route.page === 'conversations') return <ConversationsPage key={key} onNavigate={navigate} initialConversationId={route.target?.conversationId} />
-  return <SharedInboxesPage channel="chat" onNavigate={navigate} />
+  if (adminItem === 'nps') {
+    return (
+      <PageLayout
+        variant="admin"
+        nav={<MainNav items={navSampleItems} footerItems={navSampleFooterItems} value="admin" onChange={navigate} user={{ initial: 'J', name: 'John Cole' }} />}
+        sidebar={<AdminSidebar sections={adminSections} value="nps" onChange={onAdminNavigate} />}
+      >
+        <NpsAdminPage />
+      </PageLayout>
+    )
+  }
+  if (isOptions) {
+    return <SharedInboxesPage channel="chat" inboxId="chat-support" settingsItem="widgetDesign" widgetDesign={WidgetDesignOptionsPage} onNavigate={navigate} onAdminNavigate={onAdminNavigate} />
+  }
+  return <SharedInboxesPage channel="email" onNavigate={navigate} onAdminNavigate={onAdminNavigate} />
 }

@@ -6,7 +6,7 @@ import { Button } from '../../components/Button'
 import { Table } from '../../components/Table'
 import type { TableColumn } from '../../components/Table'
 import { AdminSidebar } from '../../patterns/AdminSidebar'
-import { adminSampleSections } from '../../patterns/AdminSidebar/sampleData'
+import { adminSections } from '../OmniNps/adminSections'
 import { EmptyState } from '../../patterns/EmptyState'
 import { MainNav } from '../../patterns/MainNav'
 import { navSampleFooterItems, navSampleItems } from '../../patterns/MainNav/sampleData'
@@ -76,7 +76,7 @@ export function SharedInboxesPage({ channel: initialChannel = 'email', inboxId, 
   ]
 
   const nav = <MainNav items={navSampleItems} footerItems={navSampleFooterItems} value="admin" onChange={onNavigate} user={{ initial: 'J', name: 'John Cole' }} />
-  const sidebar = <AdminSidebar sections={adminSampleSections} value="shared-inbox" onChange={onAdminNavigate} />
+  const sidebar = <AdminSidebar sections={adminSections} value="shared-inbox" onChange={onAdminNavigate} />
 
   if (creating) {
     return (

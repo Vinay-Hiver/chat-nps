@@ -20,12 +20,15 @@ import type { NpsResponse, Period } from '../Nps/data'
 import type { Navigate } from '../Nps/nav'
 import { NpsValue, ScoreTag } from '../Nps/shared'
 import { ConversationModal } from '../Customers/ConversationModal'
+import { CHANNELS, GROUP_LABEL as OMNI_GROUP_LABEL, groupOf, useNps } from '../OmniNps/store'
+import type { Channel } from '../OmniNps/store'
+import { REPORT_ANSWERS, REPORT_SENDS, REPORT_TODAY, daysAgo, npsOf as omniNps, share, splitOf as omniSplit } from '../OmniNps/reportData'
+import type { ReportAnswer, ReportSend } from '../OmniNps/reportData'
 import './AnalyticsPage.css'
 
 const RANGES = [
   { value: '30', label: 'Last 30 days' }, { value: '90', label: 'Last 90 days' }, { value: 'quarter', label: 'This quarter' }, { value: '365', label: 'Last 12 months' },
 ]
-const INBOXES = [{ value: 'all', label: 'All chat inboxes' }, { value: 'chat-support', label: 'Chat-Support' }, { value: 'website-chat', label: 'Website chat' }]
 const periodFor = (range: string): Period =>
   range === 'quarter' ? { from: new Date(TODAY.getFullYear(), Math.floor(TODAY.getMonth() / 3) * 3, 1), to: TODAY } : lastDays(Number(range))
 
@@ -40,21 +43,20 @@ const fmtDay = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day:
  */
 export function AnalyticsPage({ onNavigate }: { onNavigate?: Navigate }) {
   const [report, setReport] = useState('nps')
-  const [inbox, setInbox] = useState('all')
   return (
     <PageLayout
       variant="home" className="ap-layout"
       nav={<MainNav items={navSampleItems} footerItems={navSampleFooterItems} value="analytics" onChange={(id) => onNavigate?.(id)} user={{ initial: 'J', name: 'John Cole' }} />}
-      sidebar={<ReportsPanel report={report} onReport={setReport} inbox={inbox} onInbox={setInbox} />}
+      sidebar={<ReportsPanel report={report} onReport={setReport} />}
     >
       {report === 'nps'
-        ? <NpsReport inbox={inbox} onOpenConversation={(conversationId) => onNavigate?.('conversations', { conversationId })} onOpenAccount={(accountId) => onNavigate?.('customers', { accountId })} />
-        : <div className="ap-main"><div className="ap-head"><h1 className="ap-title">{report === 'csat' ? 'CSAT' : report === 'chats' ? 'Chats' : 'Insights'}</h1></div><EmptyState icon="search" title="Not part of this prototype" description="Open the NPS report to see chat NPS." /></div>}
+        ? <OmniNpsReport />
+        : <div className="ap-main"><div className="ap-head"><h1 className="ap-title">{report === 'csat' ? 'CSAT' : report === 'chats' ? 'Chats' : 'Insights'}</h1></div><EmptyState icon="search" title="Not part of this prototype" description="Open the NPS report." /></div>}
     </PageLayout>
   )
 }
 
-function ReportsPanel({ report, onReport, inbox, onInbox }: { report: string; onReport: (v: string) => void; inbox: string; onInbox: (v: string) => void }) {
+function ReportsPanel({ report, onReport }: { report: string; onReport: (v: string) => void }) {
   const [tab, setTab] = useState('reports')
   const item = (id: string, label: ReactNode, extra?: ReactNode) => (
     <button type="button" className={`ap-side__item${report === id ? ' ap-side__item--on' : ''}`} aria-current={report === id ? 'page' : undefined} onClick={() => onReport(id)}>{label}{extra}</button>
@@ -64,7 +66,6 @@ function ReportsPanel({ report, onReport, inbox, onInbox }: { report: string; on
       <nav className="ap-crumbs" aria-label="Breadcrumb"><span>Home</span><Icon name="chevronright" size={14} /><span className="ap-crumbs__here"><Icon name="analytics" size={14} />Analytics</span></nav>
       <div className="ap-side__tabs"><Tabs tabs={[{ value: 'reports', label: 'Reports' }, { value: 'dashboards', label: 'Dashboards' }]} value={tab} onChange={setTab} aria-label="Analytics view" /></div>
       <div className="ap-side__filters">
-        <Select icon="chatinbox" value={inbox} options={INBOXES} onChange={onInbox} label="Inbox" full />
         <Input search size="sm" fullWidth placeholder="Search" aria-label="Search reports" />
       </div>
       <div className="ap-side__group">{item('insights', <span className="ap-side__label"><Icon name="magic" size={16} />Insights</span>, <Tag color="yellow">New</Tag>)}</div>
@@ -391,7 +392,8 @@ function TrendChart({ buckets, mode = 'line' }: { buckets: Bucket[]; mode?: 'lin
   )
 }
 
-function NpsReport({ inbox, onOpenConversation, onOpenAccount }: { inbox: string; onOpenConversation: (id: string) => void; onOpenAccount: (id: string) => void }) {
+/** The earlier chat-only report (Product Spec: NPS style chat CSAT), kept for reference. */
+export function NpsReport({ inbox, onOpenConversation, onOpenAccount }: { inbox: string; onOpenConversation: (id: string) => void; onOpenAccount: (id: string) => void }) {
   const [range, setRange] = useState('90')
   const [percent, setPercent] = useState(false)
   const [accQuery, setAccQuery] = useState('')
@@ -520,6 +522,159 @@ function NpsReport({ inbox, onOpenConversation, onOpenAccount }: { inbox: string
         <div className="ap-table"><Table aria-label="NPS by contact" columns={contactColumns} rows={contactRows.slice(conPage * PAGE_SIZE, (conPage + 1) * PAGE_SIZE)} getRowId={(r) => r.id} onRowClick={(r) => onOpenConversation(conversationIdFor(r))} /></div>
         {contactRows.length === 0 && <p className="ap-foot">No contacts match.</p>}
         <p className="ap-foot">Each contact’s latest answer in the range. The summary counts every answer. NPS isn’t credited to agents, so there’s no per-user table.</p>
+      </section>
+    </div>
+  )
+}
+
+// ── Omni NPS: account-level report across email, chat and Slack (Prototype guide, Screen E) ──
+
+const OMNI_RANGES = [{ value: '4', label: 'Last 4 weeks' }, { value: '12', label: 'Last 12 weeks' }]
+const OMNI_CHANNELS = [{ value: 'all', label: 'All channels' }, ...CHANNELS.map((c) => ({ value: c.value, label: c.label }))]
+const OMNI_GROUP_COLOR = { promoter: 'green', passive: 'default', detractor: 'red' } as const
+
+type OmniRow = ReportAnswer
+
+/** Analytics › Reports › NPS for the whole account: filters, summary cards, weekly trend, channel table, Accounts and Contacts. */
+function OmniNpsReport() {
+  const { answers: live, log, contacts } = useNps()
+  const [weeks, setWeeks] = useState('12')
+  const [channel, setChannel] = useState('all')
+  const [tab, setTab] = useState('accounts')
+  const [groups, setGroups] = useState<Group[]>(['promoter', 'passive', 'detractor'])
+  const [accPage, setAccPage] = useState(0)
+  const [conPage, setConPage] = useState(0)
+  const tablesRef = useRef<HTMLElement>(null)
+
+  // Answers and sends from the prototype controls join the mock data, dated today.
+  const liveAnswers: OmniRow[] = live.map((a) => {
+    const c = contacts.find((x) => x.id === a.contactId)
+    return { id: a.sendId, contact: c?.name ?? 'Contact', account: c?.account ?? null, channel: a.channel, score: a.score, comment: a.comment, date: REPORT_TODAY }
+  })
+  // A send counts once: chat sends are logged when due and again when shown, so count unique send ids.
+  const liveSends: ReportSend[] = [...new Map(log.filter((e) => e.send).map((e) => [e.send!.id, e.send!])).values()].map((s) => ({ channel: s.channel, date: REPORT_TODAY }))
+  const allAnswers = [...REPORT_ANSWERS, ...liveAnswers]
+  const allSends = [...REPORT_SENDS, ...liveSends]
+
+  const days = Number(weeks) * 7
+  const from = daysAgo(days)
+  const prevFrom = daysAgo(days * 2)
+  const match = (x: { channel: Channel }) => channel === 'all' || x.channel === channel
+  const inRange = <T extends { date: Date }>(x: T, a: Date, b: Date) => x.date > a && x.date <= b
+  const answers = allAnswers.filter((a) => match(a) && inRange(a, from, REPORT_TODAY))
+  const prev = allAnswers.filter((a) => match(a) && inRange(a, prevFrom, from))
+  const sends = allSends.filter((s) => match(s) && inRange(s, from, REPORT_TODAY))
+  const split = omniSplit(answers.map((a) => a.score))
+  const prevSplit = omniSplit(prev.map((a) => a.score))
+  const nps = omniNps(split)
+  const change = (now: number | null, before: number | null) => (now !== null && before !== null && prev.length > 0 ? now - before : null)
+  const shareOf = (s: typeof split, k: Group) => share(s[k], s.total)
+
+  const showGroup = (g: Group | 'all') => {
+    setGroups(g === 'all' ? ['promoter', 'passive', 'detractor'] : [g]); setTab('contacts'); setConPage(0)
+    tablesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+  const cards: { tone: Tone; title: string; value: string; delta: number | null; link: string }[] = [
+    { tone: 'all', title: 'NPS score', value: fmtNps(nps), delta: change(nps, omniNps(prevSplit)), link: `${split.total} responses · ${share(split.total, sends.length)}% response rate` },
+    { tone: 'promoter', title: 'Promoters (9–10)', value: `${shareOf(split, 'promoter')}%`, delta: change(shareOf(split, 'promoter'), prevSplit.total ? shareOf(prevSplit, 'promoter') : null), link: `${split.promoter} responses` },
+    { tone: 'passive', title: 'Passives (7–8)', value: `${shareOf(split, 'passive')}%`, delta: change(shareOf(split, 'passive'), prevSplit.total ? shareOf(prevSplit, 'passive') : null), link: `${split.passive} responses` },
+    { tone: 'detractor', title: 'Detractors (0–6)', value: `${shareOf(split, 'detractor')}%`, delta: change(shareOf(split, 'detractor'), prevSplit.total ? shareOf(prevSplit, 'detractor') : null), link: `${split.detractor} responses` },
+  ]
+
+  // Weekly trend, oldest first
+  const buckets: Bucket[] = Array.from({ length: Number(weeks) }, (_, i) => {
+    const end = daysAgo((Number(weeks) - 1 - i) * 7)
+    const start = daysAgo((Number(weeks) - i) * 7)
+    const wa = answers.filter((a) => inRange(a, start, end))
+    const ws = sends.filter((s) => inRange(s, start, end))
+    const label = new Date(start.getTime() + DAY_MS).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+    return { label, title: `Week of ${label}`, nps: omniNps(omniSplit(wa.map((a) => a.score))), answered: wa.length, shown: ws.length }
+  })
+
+  // By channel
+  const channelRows = CHANNELS.filter((c) => channel === 'all' || c.value === channel).map((c) => {
+    const ca = answers.filter((a) => a.channel === c.value)
+    const cs = sends.filter((s) => s.channel === c.value)
+    return { id: c.value, label: c.label, icon: c.icon, nps: omniNps(omniSplit(ca.map((a) => a.score))), sent: cs.length, responses: ca.length, rate: share(ca.length, cs.length) }
+  })
+  type ChannelRow = (typeof channelRows)[number]
+  const channelColumns: TableColumn<ChannelRow>[] = [
+    { key: 'label', header: 'Channel', render: (r) => <span className="ap-omni__channel"><Icon name={r.icon} size={16} />{r.label}</span> },
+    { key: 'nps', header: 'NPS', render: (r) => <NpsValue value={r.nps} /> },
+    { key: 'sent', header: 'Surveys sent' },
+    { key: 'responses', header: 'Responses' },
+    { key: 'rate', header: 'Response rate', render: (r) => `${r.rate}%` },
+  ]
+
+  // Accounts: each contact once, with their latest answer in the range
+  const latest = new Map<string, OmniRow>()
+  ;[...answers].sort((a, b) => a.date.getTime() - b.date.getTime()).forEach((a) => latest.set(a.contact, a))
+  const latestRows = [...latest.values()].sort((a, b) => b.date.getTime() - a.date.getTime())
+  const byAccount = new Map<string, OmniRow[]>()
+  latestRows.forEach((a) => { const k = a.account ?? 'No account'; byAccount.set(k, [...(byAccount.get(k) ?? []), a]) })
+  const accountRows = [...byAccount.entries()].map(([name, rows]) => { const s = omniSplit(rows.map((r) => r.score)); return { id: name, name, nps: omniNps(s), s } })
+    .sort((a, b) => (a.name === 'No account' ? 1 : b.name === 'No account' ? -1 : b.s.total - a.s.total || a.name.localeCompare(b.name)))
+  type AccRow = (typeof accountRows)[number]
+  const accountColumns: TableColumn<AccRow>[] = [
+    { key: 'name', header: 'Account', render: (r) => (r.name === 'No account' ? <span className="ap-muted">No account</span> : r.name) },
+    { key: 'nps', header: 'NPS', render: (r) => <NpsValue value={r.nps} /> },
+    { key: 'responded', header: 'Contacts responded', render: (r) => r.s.total },
+    { key: 'promoter', header: 'Promoters', render: (r) => r.s.promoter },
+    { key: 'passive', header: 'Passives', render: (r) => r.s.passive },
+    { key: 'detractor', header: 'Detractors', render: (r) => r.s.detractor },
+  ]
+
+  const contactRows = latestRows.filter((r) => groups.includes(groupOf(r.score)))
+  const contactColumns: TableColumn<OmniRow>[] = [
+    { key: 'contact', header: 'Contact', width: '16%' },
+    { key: 'score', header: 'Latest score', width: 110, render: (r) => <Tag color={OMNI_GROUP_COLOR[groupOf(r.score)]}>{r.score}</Tag> },
+    { key: 'group', header: 'Group', width: 110, render: (r) => OMNI_GROUP_LABEL[groupOf(r.score)] },
+    { key: 'comment', header: 'Comment', render: (r) => r.comment ? <span className="ap-comment" title={r.comment}>{r.comment}</span> : <span className="ap-muted">-</span> },
+    { key: 'account', header: 'Account', width: '16%', render: (r) => r.account ?? <span className="ap-muted">No account</span> },
+    { key: 'date', header: 'Date', width: 120, render: (r) => fmtDay(r.date) },
+  ]
+
+  return (
+    <div className="ap-main ap-omni">
+      <div className="ap-head">
+        <h1 className="ap-title">Net Promoter Score</h1>
+        <div className="ap-head__tools">
+          <Select icon="calander" value={weeks} options={OMNI_RANGES} onChange={(v) => { setWeeks(v); setAccPage(0); setConPage(0) }} label="Date range" text={`${fmtDay(daysAgo(days - 1))} - ${fmtDay(REPORT_TODAY)}`} />
+          <Select icon="conversations" value={channel} options={OMNI_CHANNELS} onChange={(v) => { setChannel(v); setAccPage(0); setConPage(0) }} label="Channel" />
+        </div>
+      </div>
+
+      <section className="ap-section" aria-labelledby="ap-omni-summary">
+        <h2 id="ap-omni-summary" className="ap-section__title">Summary</h2>
+        <div className="ap-cards">{cards.map((c) => <SummaryCard key={c.tone} {...c} face={TONE_FACE[c.tone]} onOpen={() => showGroup(c.tone === 'all' ? 'all' : c.tone)} />)}</div>
+        <p className="ap-foot">NPS is the share of promoters minus the share of detractors: {shareOf(split, 'promoter')}% − {shareOf(split, 'detractor')}% = {fmtNps(nps)}.</p>
+      </section>
+
+      <section className="ap-section" aria-labelledby="ap-omni-trend">
+        <h2 id="ap-omni-trend" className="ap-section__title">NPS by week</h2>
+        <TrendChart buckets={buckets} mode="lines" />
+      </section>
+
+      <section className="ap-section" aria-labelledby="ap-omni-channels">
+        <h2 id="ap-omni-channels" className="ap-section__title">By channel</h2>
+        <div className="ap-table"><Table aria-label="NPS by channel" columns={channelColumns} rows={channelRows} getRowId={(r) => r.id} /></div>
+      </section>
+
+      <section className="ap-section" ref={tablesRef} aria-label="Accounts and contacts">
+        <Tabs tabs={[{ value: 'accounts', label: 'Accounts', count: String(accountRows.length) }, { value: 'contacts', label: 'Contacts', count: String(latestRows.length) }]} value={tab} onChange={setTab} aria-label="Table" />
+        {tab === 'accounts' ? (
+          <>
+            <div className="ap-section__bar"><span className="ap-muted">Each contact counts once, with their latest answer in the range.</span><Pager page={accPage} total={accountRows.length} onPage={setAccPage} /></div>
+            <div className="ap-table"><Table aria-label="NPS by account" columns={accountColumns} rows={accountRows.slice(accPage * PAGE_SIZE, (accPage + 1) * PAGE_SIZE)} getRowId={(r) => r.id} /></div>
+          </>
+        ) : (
+          <>
+            <div className="ap-section__bar"><GroupFilter value={groups} onChange={(v) => { setGroups(v); setConPage(0) }} /><Pager page={conPage} total={contactRows.length} onPage={setConPage} /></div>
+            <div className="ap-table"><Table aria-label="NPS by contact" columns={contactColumns} rows={contactRows.slice(conPage * PAGE_SIZE, (conPage + 1) * PAGE_SIZE)} getRowId={(r) => r.id} /></div>
+            {contactRows.length === 0 && <p className="ap-foot">No contacts match.</p>}
+          </>
+        )}
+        <p className="ap-foot">NPS isn’t credited to agents, so there’s no per-agent table.</p>
       </section>
     </div>
   )
