@@ -1,11 +1,12 @@
-// What the contact sees: the chat card above the widget launcher (Screen C), the NPS email and the survey page (Screen D).
+// What the contact sees on each channel: the chat card above the widget launcher, the NPS email, the Slack message,
+// the WhatsApp template, the SMS, and the survey page that the email and SMS links open.
 // The 0 to 10 scale is neutral: all eleven buttons look the same until one is picked.
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Button } from '../../components/Button'
 import { Icon } from '../../icons/Icon'
-import { COMPANY, inboxById, promptFor, questionFor } from './store'
-import type { Channel, NpsSettings } from './store'
+import { COMPANY, INBOXES, SUBJECT, inboxById, promptFor } from './store'
+import type { Inbox, NpsSettings } from './store'
 import '../SlackCsat/SlackCsatPage.css'
 import './omni-nps.css'
 
@@ -78,7 +79,7 @@ export function ChatCard({ s, onScore, onComment, onShown }: AnswerProps & { onS
             <button type="button" className="on-chatcard__x" aria-label="Close" onClick={() => setPhase('gone')}><Icon name="close" size={14} /></button>
             {phase === 'thanks' ? <p className="on-thanks">{s.thanks}</p> : (
               <>
-                <p className="on-q on-chatcard__q" id="on-card-q">{questionFor(s, 'chat')}</p>
+                <p className="on-q on-chatcard__q" id="on-card-q">{s.question}</p>
                 <Scale value={score} onPick={pick} labelledBy="on-card-q" />
                 {score !== null && s.askComment && (
                   <>
@@ -107,28 +108,32 @@ export function ChatCard({ s, onScore, onComment, onShown }: AnswerProps & { onS
   )
 }
 
-/** Screen D: the NPS email, a new email (not a reply). Each number opens the survey page with that score saved. */
-export function EmailSurvey({ s, name = 'Meera', to = 'meera@rivermill.com', onPick }: { s: NpsSettings; name?: string; to?: string; onPick?: (n: number) => void }) {
-  const from = inboxById(s.sendFrom)
+/** The NPS email: a new email (not a reply) from the inbox the contact last wrote to. Each number is a link to the survey page. */
+export function EmailSurvey({ s, name = 'Meera', to = 'meera@rivermill.com', from = inboxById('customer-success'), onPick }: { s: NpsSettings; name?: string; to?: string; from?: Inbox; onPick?: (n: number) => void }) {
   return (
     <div className="on-mail" aria-label="Email">
       <div className="on-mail__head">
-        <span className="on-mail__subject">{s.subject}</span>
+        <span className="on-mail__subject">{SUBJECT}</span>
         <span className="on-mail__from"><span className="on-mail__avatar" aria-hidden>{COMPANY[0]}</span><span><b>{COMPANY} · {from.name}</b> &lt;{from.email}&gt;<br /><span className="on-mail__to">to {to}</span></span></span>
       </div>
       <div className="on-mail__body">
         <p>Hi {name},</p>
-        <p>We’d love to know how we’re doing.</p>
-        <p className="on-q" id="on-mail-q">{questionFor(s, 'email')}</p>
+        <p className="on-q" id="on-mail-q">{s.question}</p>
         <Scale value={null} onPick={(n) => onPick?.(n)} labelledBy="on-mail-q" />
-        <p className="on-mail__foot">This survey closes in 7 days.</p>
+        <p className="on-mail__foot">Pick a number and you’re done. This survey closes in 7 days.</p>
       </div>
     </div>
   )
 }
 
-/** Slack: a message to the contact in the Slack inbox's channel. Each number opens the survey page with that score saved. */
-export function SlackSurvey({ s, handle = 'lena', onPick }: { s: NpsSettings; handle?: string; onPick?: (n: number) => void }) {
+/** The follow-up asked after a score in Slack and WhatsApp, where the contact answers by replying. */
+function followUp(s: NpsSettings, score: number) {
+  return s.askComment ? promptFor(s, score) : s.thanks
+}
+
+/** Slack: like Slack CSAT, with 0–10 number buttons in place of the 3 faces. The score is saved in Slack; the follow-up is asked in the thread. */
+export function SlackSurvey({ s, handle = 'lena' }: { s: NpsSettings; handle?: string }) {
+  const [score, setScore] = useState<number | null>(null)
   return (
     <div className="scs-thread on-slack" aria-label="Slack message">
       <div className="scs-thread__head"><span className="scs-thread__title"># customer-slack</span></div>
@@ -137,11 +142,73 @@ export function SlackSurvey({ s, handle = 'lena', onPick }: { s: NpsSettings; ha
           <span className="scs-person on-slack__bot" aria-hidden="true"><Icon name="bot" size={16} /></span>
           <div className="scs-msg__main">
             <div className="scs-msg__top"><span className="scs-msg__name">Hiver Omni</span><span className="scs-msg__badge">APP</span><span className="scs-msg__time">just now</span></div>
-            <span className="scs-msg__text" id="on-slack-q">@{handle} We’d love to know how we’re doing. {questionFor(s, 'slack')}</span>
-            <div className="on-slack__actions"><Scale value={null} onPick={(n) => onPick?.(n)} labelledBy="on-slack-q" /></div>
-            <span className="on-mail__foot">This survey closes in 7 days.</span>
+            <span className="scs-msg__text" id="on-slack-q">@{handle} {s.question}</span>
+            <div className="on-slack__keys" role="radiogroup" aria-labelledby="on-slack-q">
+              {SCORES.map((n) => (
+                <button key={n} type="button" role="radio" aria-checked={score === n} aria-label={`${n} out of 10`} className={`on-slack__key${score === n ? ' on-slack__key--on' : ''}`} onClick={() => setScore(n)}>{n}</button>
+              ))}
+            </div>
+            <span className="on-mail__foot">0 is not likely, 10 is very likely</span>
           </div>
         </div>
+        {score !== null && (
+          <div className="on-slack__thread">
+            <span className="on-mail__foot">Reply in thread</span>
+            <span className="scs-msg__text"><b>Hiver Omni</b> Thanks, you picked {score}. {followUp(s, score)}{s.askComment ? ' Reply in this thread.' : ''}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const WHATSAPP = INBOXES.find((i) => i.channel === 'whatsapp')!
+
+/** WhatsApp: the template the admin picked, with a list to pick the score from. The follow-up comes as the next message. */
+export function WhatsAppSurvey({ s }: { s: NpsSettings }) {
+  const [open, setOpen] = useState(false)
+  const [score, setScore] = useState<number | null>(null)
+  const pick = (n: number) => { setScore(n); setOpen(false) }
+  return (
+    <div className="on-phone on-wa" aria-label="WhatsApp">
+      <div className="on-wa__head"><span className="on-wa__avatar" aria-hidden>{COMPANY[0]}</span><span><b>{COMPANY}</b><br /><span className="on-wa__sub">{WHATSAPP.phone}</span></span></div>
+      <div className="on-wa__chat">
+        <div className="on-wa__msg">
+          <b>{s.question}</b>
+          <span className="on-wa__time">10:42</span>
+          <button type="button" className="on-wa__cta" disabled={score !== null} onClick={() => setOpen(true)}><Icon name="listview" size={14} />Pick a score</button>
+        </div>
+        {score !== null && <div className="on-wa__msg on-wa__msg--me">{score}</div>}
+        {score !== null && <div className="on-wa__msg">{followUp(s, score)}</div>}
+      </div>
+      {open && (
+        <div className="on-wa__sheet" role="dialog" aria-label="Pick a score">
+          <div className="on-wa__sheethead"><b>Pick a score</b><button type="button" className="on-chatcard__x" aria-label="Close" onClick={() => setOpen(false)}><Icon name="close" size={14} /></button></div>
+          <div className="on-wa__list" role="radiogroup" aria-label="Score">
+            {SCORES.map((n) => (
+              <button key={n} type="button" role="radio" aria-checked={false} className="on-wa__row" onClick={() => pick(n)}>
+                <span>{n}{n === 0 ? ' · Not likely' : n === 10 ? ' · Very likely' : ''}</span><span className="on-wa__radio" aria-hidden />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** SMS: a text with a link. The link opens the survey page with no score picked. */
+export function SmsSurvey({ s, onOpen }: { s: NpsSettings; onOpen?: () => void }) {
+  return (
+    <div className="on-phone on-sms" aria-label="SMS">
+      <div className="on-sms__head"><span className="on-wa__avatar" aria-hidden>{COMPANY[0]}</span><span>{COMPANY}</span></div>
+      <div className="on-sms__chat">
+        <span className="on-sms__when">Text message · Today 10:42</span>
+        <div className="on-sms__msg">
+          {s.question}{' '}
+          <button type="button" className="on-sms__link" onClick={onOpen}>acme.hvr.to/n/k3x9</button>
+        </div>
+        <span className="on-sms__when on-sms__when--left">Reply STOP to opt out</span>
       </div>
     </div>
   )
@@ -149,17 +216,17 @@ export function SlackSurvey({ s, handle = 'lena', onPick }: { s: NpsSettings; ha
 
 export type PageState = 'answering' | 'thanks' | 'expired'
 
-/** Screen D: the survey page opened from the email or Slack, with the clicked score already saved. */
-export function SurveyPage({ s, channel = 'email', state, initialScore = 8, onScore, onComment, onDone }: AnswerProps & { channel?: Channel; state: PageState; initialScore?: number | null; onDone?: () => void }) {
+/** The survey page opened from the email (score already saved) or the SMS link (no score yet). Shows the admin's logo and no Hiver branding. */
+export function SurveyPage({ s, state, initialScore = 8, onScore, onComment, onDone }: AnswerProps & { state: PageState; initialScore?: number | null; onDone?: () => void }) {
   const [score, setScore] = useState<number | null>(initialScore)
   const [comment, setComment] = useState('')
   return (
     <div className="on-page">
-      <div className="on-page__brand">{COMPANY}</div>
+      {s.logo ? <img className="on-page__logo" src={s.logo} alt={COMPANY} /> : <div className="on-page__brand">{COMPANY}</div>}
       <div className="on-page__card">
         {state === 'expired' ? <p className="on-page__closed">This survey has closed.</p> : state === 'thanks' ? <p className="on-thanks">{s.thanks}</p> : (
           <>
-            <p className="on-q" id="on-page-q">{questionFor(s, channel)}</p>
+            <p className="on-q" id="on-page-q">{s.question}</p>
             <Scale value={score} onPick={(n) => { setScore(n); onScore?.(n) }} labelledBy="on-page-q" />
             {score !== null && <p className="on-page__saved"><Icon name="tick" size={14} />Your score is saved.</p>}
             {score === null ? null : s.askComment ? (

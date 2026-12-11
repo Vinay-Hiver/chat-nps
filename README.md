@@ -24,14 +24,24 @@ Built from the "Omni NPS PRD" and "Prototype" tabs of the Omni NPS doc. NPS here
 - The NPS switch saves straight away after its confirmation. The other settings go through the unsaved-changes bar, and the controls use the saved settings.
 - Before "Run today's check" is pressed, the controls show a preview of each contact's status for today. Running the check sends to everyone due: email and Slack start the timer straight away; chat waits for the contact's next visit.
 - Order of the check: anonymous, NPS off, excluded domain, no conversation in the activity window, known for too short, asked within the period, open conversation, wait after a conversation closes. The first that applies is the status shown.
-- Chat: opening "the chat card on their website" counts as the visit; the card is shown and the timer starts then, whether or not they answer or close it. If the check finds the chat card still unseen after the "send by email after" days (14 by default), it sends by email instead (when the contact has an email address and Email is included).
+- **NPS belongs to the contact, not a conversation:** the survey goes out days after a conversation closes, so the score is about the relationship. Conversations show no score (no line in the thread, no tag on conversation cards). The contact's Activity tab shows "Answered NPS" as its own event, dated when they answered, alongside their closed conversations. The account's NPS signal lists the contacts who answered and opens the contact.
+- **Connected channels (prototype control):** the "Connected:" picker at the top right of the NPS page sets which channels the account has. Only those are listed under Channels and in the preview, and NPS goes out only on them: the latest conversation on a connected channel, else email if we have the address, else not asked. The Survey page card and tab show only when Email or SMS is connected. No status tags: a listed channel is a working one.
+- Ask period: 30, 60, 90 or 180 days, or Custom period (a number field, 1 to 365 days; empty or invalid blocks Save).
+- **Account-level setup (overall-nps-2, from the Dec 9 review with Vertika):** one question, follow-ups and thank-you for every channel; no channel switches and no per-channel questions. The Channels card lists Email, Chat, Slack, WhatsApp and SMS as ready. Voice isn't listed (not used for NPS).
+- **Which channel (assumption, to confirm):** the channel of the contact's latest conversation. "Email first" can't hold with Slack in M1, since Slack contacts nearly always have an email. Phone-only contacts get WhatsApp if they've used it, else SMS. Contacts without a verified email or phone aren't asked.
+- Email goes from the inbox of the contact's latest email conversation (no "Send from" setting). The subject is fixed by Hiver and shown read-only.
+- Chat: opening "the chat card on their website" counts as the visit; the card is shown and the timer starts then, whether or not they answer or close it. If it's still unseen after 14 days (fixed), the check sends by email instead, when the contact has an email address.
+- WhatsApp: the admin picks an approved template; templates waiting for Meta are listed but can't be picked. The 0–10 list has 11 rows, and Meta's list limit is believed to be 10: to check.
+- Slack: 0–10 number buttons in the message, like Slack CSAT; the score is saved in Slack and the follow-up is asked in the thread (no link).
+- SMS: a text with a link to the survey page, which opens with no score picked.
+- Survey page: shows the uploaded logo (kept only for the session), else the company name. No Hiver branding.
 - Contacts already due when NPS is turned on are spread over the first 30 days in the product. With eight mock contacts, the prototype sends to all of them on the first check.
 - The estimate counts the mock contacts who would become due on any day in the next 30, with the current (unsaved) settings. It ignores whether NPS is on.
 - "Close a conversation for this contact" adds a closed conversation today on the chosen channel, in that channel's first inbox. Slack-only contacts (Lena Fox) can only close on Slack.
 - The daily check runs only when "Run today's check" is pressed, not automatically when the date moves.
 - With "Ask for a comment" off, the thank-you message appears under the scale as soon as a score is picked, and the score can still be changed.
-- The preview has a **Slack** tab as well as Email, Chat and Survey page (added on request). The Slack message's wording isn't in the PRD: it reuses the email's line and the question, sent by the Hiver Omni app in the Slack inbox's channel, with an "Answer the survey" button.
-- A Slack survey opens the survey page with no score picked yet. From the email, the clicked score is already saved.
+- The preview has a tab for each channel plus the Survey page; each channel row's "Preview" opens its tab. From the email, the clicked score is already saved on the survey page.
+- The mock report includes WhatsApp and SMS answers.
 - Answers given in the viewer are added to the report (dated today) and to the controls' log, with what would appear on the contact and account.
 - Report: date ranges are Last 4 weeks and Last 12 weeks (default); the change on each card compares with the period before. NPS is worked out from the rounded shares shown, so promoters % − detractors % always equals the NPS shown.
 - Clicking a summary card opens the Contacts tab filtered to that group. The Contacts filter reuses the existing "Show:" group filter.

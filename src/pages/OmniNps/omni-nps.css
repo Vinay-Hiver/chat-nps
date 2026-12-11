@@ -71,3 +71,37 @@
 .on-slack { max-width: 520px; border: 1px solid var(--slateBorderLight); }
 .on-slack__bot { display: inline-flex; flex: none; align-items: center; justify-content: center; background: var(--primarySurfaceDefault); color: var(--slateSurfaceWhite); }
 .on-slack__actions { margin: 8px 0 4px; }
+.on-slack__keys { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.on-slack__key { width: 32px; height: 32px; padding: 0; border: 1px solid var(--slateBorderDefault); border-radius: 6px; background: var(--slateSurfaceSubtle); font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextTitle); cursor: pointer; }
+.on-slack__key:hover { background: var(--slateSurfaceSubtle200); }
+.on-slack__key--on, .on-slack__key--on:hover { border-color: var(--primaryBorderDefault); background: var(--primarySurfaceSubtle); color: var(--primaryTextLabel); }
+.on-slack__thread { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 0 44px; padding: 10px 12px; border: 1px solid var(--slateBorderLight); border-radius: 8px; background: var(--slateSurfaceSubtle); }
+
+/* The survey page logo */
+.on-page__logo { max-width: 200px; max-height: 48px; object-fit: contain; }
+
+/* Phones: WhatsApp and SMS */
+.on-phone { position: relative; display: flex; flex-direction: column; box-sizing: border-box; width: 320px; height: 100%; min-height: 440px; overflow: hidden; border: 1px solid var(--slateBorderLight); border-radius: 20px; background: var(--slateSurfaceWhite); font: var(--text-body-md-regular); color: var(--slateTextTitle); }
+.on-wa__head, .on-sms__head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--slateBorderLight); font: var(--text-body-sm-regular); }
+.on-wa__head { background: var(--successSurfaceDark); color: var(--slateSurfaceWhite); border-bottom: 0; }
+.on-wa__sub { opacity: 0.85; font: var(--text-body-xs-regular); }
+.on-wa__avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9999px; background: var(--slateSurfaceWhite); color: var(--successTextBody); font: var(--fontWeightMedium) 14px/20px var(--fontFamily); }
+.on-sms__head { flex-direction: column; gap: 4px; background: var(--slateSurfaceSubtle); }
+.on-sms__head .on-wa__avatar { background: var(--slateSurfaceSubtle200); color: var(--slateTextTitle); }
+.on-wa__chat { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px; overflow: auto; background: var(--pastelGreenSurfaceSubtle); }
+.on-wa__msg { display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; max-width: 85%; padding: 8px 10px; border-radius: 10px; background: var(--slateSurfaceWhite); font: var(--text-body-sm-regular); }
+.on-wa__msg--me { align-self: flex-end; background: var(--successSurfaceSubtle); }
+.on-wa__time { align-self: flex-end; font: var(--text-body-xs-regular); color: var(--slateTextSubtle); }
+.on-wa__cta { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin: 0 -10px -8px; padding: 8px; border: 0; border-top: 1px solid var(--slateBorderLight); background: none; font: var(--fontWeightMedium) 13px/18px var(--fontFamily); color: var(--successTextBody); cursor: pointer; }
+.on-wa__cta:disabled { color: var(--slateTextSubtle); cursor: default; }
+.on-wa__sheet { position: absolute; inset: auto 0 0; display: flex; flex-direction: column; max-height: 80%; border-radius: 16px 16px 0 0; background: var(--slateSurfaceWhite); box-shadow: 0 -8px 24px color-mix(in srgb, var(--slateTextTitle) 18%, transparent); }
+.on-wa__sheethead { position: relative; display: flex; justify-content: center; padding: 14px; border-bottom: 1px solid var(--slateBorderLight); }
+.on-wa__list { display: flex; flex-direction: column; overflow: auto; padding: 4px 16px 12px; }
+.on-wa__row { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; border: 0; border-bottom: 1px solid var(--slateBorderLight); background: none; font: var(--text-body-md-regular); color: var(--slateTextTitle); text-align: left; cursor: pointer; }
+.on-wa__row:last-child { border-bottom: 0; }
+.on-wa__radio { width: 16px; height: 16px; box-sizing: border-box; border: 1.5px solid var(--slateBorderDefault); border-radius: 9999px; }
+.on-sms__chat { display: flex; flex: 1; flex-direction: column; gap: 6px; padding: 16px 14px; }
+.on-sms__when { align-self: center; font: var(--text-body-xs-regular); color: var(--slateTextSubtle); }
+.on-sms__when--left { align-self: flex-start; margin-left: 6px; }
+.on-sms__msg { max-width: 85%; padding: 10px 12px; border-radius: 16px; background: var(--slateSurfaceSubtle); font: var(--text-body-md-regular); }
+.on-sms__link { padding: 0; border: 0; background: none; font: inherit; color: var(--primaryTextLabel); text-decoration: underline; cursor: pointer; }

@@ -1,15 +1,18 @@
-// Mock data for Analytics › Reports › NPS: about 120 answers in the last 12 weeks (and as many in the 12 before, for the
-// change figures) across email, chat and Slack. Overall NPS is about +30, chat a little higher than email; about half
-// of the answers have a comment. Generated from a fixed seed so the numbers don't move between reloads.
+// Mock data for Analytics › Reports › NPS: ~140 answers in the last 12 weeks (and as many in the 12 before, for the
+// change figures) across email, chat, Slack, WhatsApp and SMS. Follows the Omni NPS rules: each contact is asked at
+// most once every 90 days on a single delivery channel (verified email if on file, else fallback), and scores do not
+// depend on the delivery channel. Generated from a fixed seed so numbers stay deterministic between reloads.
 import { groupOf } from './store'
 import type { Channel, Group } from './store'
 
 export const REPORT_TODAY = new Date('2026-12-09T12:00:00')
 const DAY = 86_400_000
+const COOLDOWN_DAYS = 90
 export const WEEKS_OF_DATA = 24
 
-export type ReportAnswer = { id: string; contact: string; account: string | null; channel: Channel; score: number; comment: string; date: Date }
+export type ReportAnswer = { id: string; contactId: string; contact: string; account: string | null; channel: Channel; score: number; comment: string; date: Date }
 export type ReportSend = { channel: Channel; date: Date }
+export type ReportContact = { id: string; name: string; account: string | null; channel: Channel; email?: string; phone?: string; handle: string }
 
 function rng(seed: number) {
   return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296 }
@@ -20,49 +23,94 @@ const FIRST = ['Meera', 'Tom', 'Ana', 'Lena', 'Omar', 'Grace', 'Ravi', 'Chloe', 
 const LAST = ['Iyer', 'Hale', 'Ruiz', 'Fox', 'Haddad', 'Kim', 'Menon', 'Dubois', 'Santos', 'Sato', 'Brandt', 'Costa', 'Webb', 'Novak', 'Ortiz', 'Shah', 'Reid', 'Larsen', 'Park', 'Abbott']
 
 const COMMENTS: Record<Group, string[]> = {
-  promoter: ['Support always gets back quickly and actually fixes things.', 'The team knows our setup and never makes us repeat ourselves.', 'Great product, and the people behind it are even better.', 'Fast answers on Slack make a real difference for us.', 'Onboarding was smooth and the reports save us hours.'],
-  passive: ['Good overall, but some fixes take a few days.', 'Product is solid. The billing pages are confusing.', 'Would be a 10 with better mobile support.', 'Helpful team, though answers by email can be slow.'],
+  promoter: ['Support always gets back quickly and actually fixes things.', 'The team knows our setup and never makes us repeat ourselves.', 'Great product, and the people behind it are even better.', 'Fast answers make a real difference for our team.', 'Onboarding was smooth and the reports save us hours.'],
+  passive: ['Good overall, but some fixes take a few days.', 'Product is solid. The billing pages are confusing.', 'Would be a 10 with better mobile support.', 'Helpful team, though follow-ups can be slow at times.'],
   detractor: ['Meter readings went missing twice this month.', 'Took a week to get a straight answer about our invoice.', 'Exports keep failing and we had to chase support.', 'Too many handoffs between people before anything happened.', 'The dashboard is slow and support didn’t have a fix.'],
 }
 
-// Per channel: surveys sent per week, response rate, and the chance of a promoter and a detractor.
-const MIX: Record<Channel, { sent: number; rate: number; promoter: number; detractor: number }> = {
-  email: { sent: 13, rate: 0.3, promoter: 0.46, detractor: 0.23 },
-  chat: { sent: 9, rate: 0.45, promoter: 0.53, detractor: 0.14 },
-  slack: { sent: 5, rate: 0.4, promoter: 0.48, detractor: 0.18 },
+// Per channel: weekly send target, pool size (sized for the 90-day cooldown), and response rate.
+// Score odds stay uniform across all channels: the channel only delivers the survey.
+const MIX: Record<Channel, { sent: number; pool: number; rate: number }> = {
+  email: { sent: 13, pool: 190, rate: 0.3 },
+  chat: { sent: 9, pool: 130, rate: 0.45 },
+  slack: { sent: 5, pool: 75, rate: 0.4 },
+  whatsapp: { sent: 4, pool: 60, rate: 0.38 },
+  sms: { sent: 3, pool: 45, rate: 0.18 },
 }
+
+const PROMOTER_PROB = 0.49
+const DETRACTOR_PROB = 0.19
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '')
 
 function build() {
   const r = rng(42)
   const pick = <T,>(list: T[]) => list[Math.floor(r() * list.length)]
-  // A pool of contacts, most in an account, some without one.
-  const contacts = Array.from({ length: 70 }, (_, i) => {
-    const name = `${FIRST[i % FIRST.length]} ${LAST[(i * 7) % LAST.length]}`
-    return { name, account: i % 9 === 8 ? null : ACCOUNTS[i % ACCOUNTS.length] }
+
+  // Build 500 unique contacts (out of 560 First×Last combinations), each assigned to a single delivery channel.
+  const pairs: [string, string][] = []
+  for (const f of FIRST) for (const l of LAST) pairs.push([f, l])
+  for (let i = pairs.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1))
+    ;[pairs[i], pairs[j]] = [pairs[j], pairs[i]]
+  }
+
+  const channelSlots: Channel[] = []
+  for (const c of Object.keys(MIX) as Channel[]) {
+    for (let k = 0; k < MIX[c].pool; k++) channelSlots.push(c)
+  }
+
+  const contacts: ReportContact[] = channelSlots.map((channel, i) => {
+    const [first, last] = pairs[i]
+    const name = `${first} ${last}`
+    const account = i % 9 === 8 ? null : ACCOUNTS[i % ACCOUNTS.length]
+    const domain = account ? `${slug(account)}.com` : 'gmail.com'
+    const email = channel === 'email' ? `${slug(first)}.${slug(last)}@${domain}` : undefined
+    const phone = channel === 'whatsapp' || channel === 'sms' ? `+1 415 555 ${String(1000 + i).slice(-4)}` : undefined
+    const handle = email ?? phone ?? (channel === 'slack' ? `@${slug(first)} in Slack` : `${name} (Chat)`)
+    return { id: `rep-${i}`, name, account, channel, email, phone, handle }
   })
+
+  const byChannel = new Map<Channel, ReportContact[]>()
+  for (const c of contacts) byChannel.set(c.channel, [...(byChannel.get(c.channel) ?? []), c])
+
+  const lastAsked = new Map<string, number>()
   const answers: ReportAnswer[] = []
   const sends: ReportSend[] = []
-  for (let w = 0; w < WEEKS_OF_DATA; w++) {
-    for (const channel of ['email', 'chat', 'slack'] as Channel[]) {
+
+  // Generate chronologically from oldest week to newest so the 90-day cooldown is always respected.
+  for (let w = WEEKS_OF_DATA - 1; w >= 0; w--) {
+    for (const channel of Object.keys(MIX) as Channel[]) {
       const m = MIX[channel]
+      const pool = byChannel.get(channel) ?? []
       const sent = Math.max(1, Math.round(m.sent + (r() - 0.5) * 4))
       for (let k = 0; k < sent; k++) {
         const date = new Date(REPORT_TODAY.getTime() - (w * 7 + Math.floor(r() * 7)) * DAY)
+        const eligible = pool.filter((c) => {
+          const prev = lastAsked.get(c.id)
+          return prev === undefined || date.getTime() - prev >= COOLDOWN_DAYS * DAY
+        })
+        if (eligible.length === 0) continue
+        const c = pick(eligible)
+        lastAsked.set(c.id, date.getTime())
         sends.push({ channel, date })
         if (r() > m.rate) continue
         const x = r()
-        const score = x < m.promoter ? (r() < 0.55 ? 10 : 9) : x < m.promoter + m.detractor ? pick([2, 3, 4, 5, 5, 6, 6, 0]) : (r() < 0.5 ? 7 : 8)
-        const c = pick(contacts)
-        answers.push({ id: `a${answers.length}`, contact: c.name, account: c.account, channel, score, comment: r() < 0.5 ? pick(COMMENTS[groupOf(score)]) : '', date })
+        const score = x < PROMOTER_PROB ? (r() < 0.55 ? 10 : 9) : x < PROMOTER_PROB + DETRACTOR_PROB ? pick([2, 3, 4, 5, 5, 6, 6, 0]) : (r() < 0.5 ? 7 : 8)
+        answers.push({ id: `a${answers.length}`, contactId: c.id, contact: c.name, account: c.account, channel, score, comment: r() < 0.5 ? pick(COMMENTS[groupOf(score)]) : '', date })
       }
     }
   }
-  return { answers, sends }
+  return { contacts, answers, sends }
 }
 
 const DATA = build()
+export const REPORT_CONTACTS = DATA.contacts
 export const REPORT_ANSWERS = DATA.answers
 export const REPORT_SENDS = DATA.sends
+export const reportContactById = (id: string) => REPORT_CONTACTS.find((c) => c.id === id)
+export const reportAnswersForContact = (contactId: string) =>
+  REPORT_ANSWERS.filter((a) => a.contactId === contactId).sort((a, b) => b.date.getTime() - a.date.getTime())
 
 export type Split = { promoter: number; passive: number; detractor: number; total: number }
 export function splitOf(scores: number[]): Split {

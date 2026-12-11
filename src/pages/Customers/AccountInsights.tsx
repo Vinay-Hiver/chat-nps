@@ -5,7 +5,7 @@ import { Button } from '../../components/Button'
 import { Popover } from '../../components/Popover'
 import { Tooltip } from '../../components/Tooltip'
 import { Icon } from '../../icons/Icon'
-import { CUSTOMERS_PERIOD, INBOX_LABEL, accountNps, contactById, conversationIdFor, fmtDate, fmtNps, npsGroup } from '../Nps/data'
+import { CUSTOMERS_PERIOD, INBOX_LABEL, accountNps, contactById, conversationDate, conversationIdFor, fmtDate, fmtNps, npsGroup } from '../Nps/data'
 import type { Account, NpsResponse } from '../Nps/data'
 
 type Mood = 'negative' | 'neutral' | 'positive'
@@ -15,20 +15,20 @@ type HealthLine = { title: string; icon: string; before: string; link: string; a
 const SIGNAL_COUNT = 4
 
 /** The account Overview, from Figma (Chat NPS CSAT, node 33:11326): Account health and Account sentiment side by side. */
-export function AccountInsights({ account, conversations, onOpenConversation }: {
+export function AccountInsights({ account, conversations, onOpenConversation, onOpenContact }: {
   account: Account
   conversations: NpsResponse[]
   onOpenConversation: (id: string) => void
-  onOpenContact: (id: string) => void
+  onOpenContact: (id: string, tab?: 'conversations' | 'activity') => void
   onSeeConversations: () => void
   onSeeContacts: () => void
 }) {
   const { nps, split } = accountNps(account.id, CUSTOMERS_PERIOD)
   const mood: Mood | null = nps === null ? null : nps < 0 ? 'negative' : nps >= 30 ? 'positive' : 'neutral'
-  const [signal, setSignal] = useState<{ title: string; text: string; img: string } | null>(null)
+  const [signal, setSignal] = useState<{ title: string; text: string; img: string; nps?: boolean } | null>(null)
   const link = plural(SIGNAL_COUNT, 'conversation')
-  const sig = (title: string, img: string, before: string, after: string, icon = '/customers/health-item.svg'): HealthLine =>
-    ({ title, icon, before, link, after, onClick: () => setSignal({ title, img, text: `${before}${link}${after}` }) })
+  const sig = (title: string, img: string, before: string, after: string, icon = '/customers/health-item.svg', l = link, nps = false): HealthLine =>
+    ({ title, icon, before, link: l, after, onClick: () => setSignal({ title, img, nps, text: `${before}${l}${after}` }) })
   const lines: HealthLine[] = account.atRisk
     ? [
         sig('SLA Performance', '/customers/health-item.svg', 'Poor SLA response times across ', '. Too many replies land past the deadline.'),
@@ -42,13 +42,15 @@ export function AccountInsights({ account, conversations, onOpenConversation }: 
     const label = mood === 'negative' ? 'Low' : mood === 'positive' ? 'High' : 'Average'
     const most = split.detractor >= split.promoter && split.detractor >= split.passive ? 'detractors'
       : split.promoter >= split.passive ? 'promoters' : 'passives'
-    lines.push(sig('NPS', '/customers/info-star.svg', `${label} NPS of ${fmtNps(nps)} across `, `. Most answers came from ${most}.`, '/customers/info-star.svg'))
+    // NPS is about the relationship, so this signal links to the contacts who answered, not to conversations.
+    lines.push(sig('NPS', '/customers/info-star.svg', `${label} NPS of ${fmtNps(nps)} across `, `. Most answers came from ${most}.`, '/customers/info-star.svg', plural(split.total, 'contact'), true))
   }
   return (
     <div className="cust-overview cust-insights">
       <AccountHealth account={account} lines={lines} />
       <Sentiment account={account} mood={mood} />
-      {signal && (
+      {signal?.nps && <NpsSignalModal title={signal.title} text={signal.text} img={signal.img} answers={accountNps(account.id, CUSTOMERS_PERIOD).latest} onClose={() => setSignal(null)} onOpenContact={(id) => { setSignal(null); onOpenContact(id, 'activity') }} />}
+      {signal && !signal.nps && (
         <SignalModal
           {...signal}
           account={account}
@@ -224,7 +226,6 @@ function SignalModal({ title, text, img, account, conversations, onClose, onOpen
           <span className="cust-sig__count">{plural(SIGNAL_COUNT, 'conversation')} linked to this signal</span>
           {shown.map((r, i) => {
             const contact = contactById(r.contactId)
-            const group = npsGroup(r.score)
             return (
               <button key={`${r.id}-${i}`} type="button" className="cust-sig__card" onClick={() => onOpenConversation(conversationIdFor(r))}>
                 <span className="cust-sig__row">
@@ -232,13 +233,11 @@ function SignalModal({ title, text, img, account, conversations, onClose, onOpen
                   <span className="cust-sig__who">{contact?.name ?? 'Visitor'}</span>
                   <span className="cust-sig__sep" />
                   <span className="cust-sig__status"><Icon name="openstatus" size={14} />Open</span>
-                  <span className="cust-sig__sep" />
-                  <span className={`cust-sig__score cust-sig__score--${group}`}>{r.score} · {group[0].toUpperCase() + group.slice(1)}</span>
                   <span className="cust-ins__spacer" />
-                  <span className="cust-sig__date">{fmtDate(r.date)}</span>
+                  <span className="cust-sig__date">{fmtDate(conversationDate(r))}</span>
                 </span>
                 <span className="cust-sig__row">
-                  <span className="cust-sig__preview">{r.comment ?? r.topic}</span>
+                  <span className="cust-sig__preview">{r.topic}</span>
                   <span className="cust-sig__inbox"><Icon name="chatinbox" size={14} />{INBOX_LABEL[r.inbox]}</span>
                   <span className="cust-sig__sep" />
                   <span className="cust-sig__agent"><Avatar initial={agent[0]} size="small" color="red" />{agent}</span>
@@ -264,6 +263,56 @@ function SignalModal({ title, text, img, account, conversations, onClose, onOpen
               </span>
             </div>
           </Tooltip>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The contacts behind the NPS signal: each answering contact's latest score, lowest first, with their comment. Opens the
+ * contact, not a conversation: the survey went out days after a conversation, so no one conversation explains it.
+ */
+function NpsSignalModal({ title, text, img, answers, onClose, onOpenContact }: {
+  title: string; text: string; img: string; answers: NpsResponse[]; onClose: () => void; onOpenContact: (id: string) => void
+}) {
+  const boxRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    boxRef.current?.querySelector<HTMLButtonElement>('.cust-sig__close')?.focus()
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="cust-modal cust-sig" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div className="cust-sig__box" role="dialog" aria-modal="true" aria-label={title} ref={boxRef}>
+        <div className="cust-sig__head">
+          <span className="cust-sig__mark"><img src={img} alt="" /></span>
+          <span className="cust-sig__heading">
+            <span className="cust-sig__title">{title}</span>
+            <span className="cust-sig__text cust-sig__text--open"><span className="cust-sig__line">{text}</span></span>
+          </span>
+          <Button className="cust-sig__close" iconOnly variant="ghost" size="xs" aria-label="Close" onClick={onClose}><Icon name="close" size={16} /></Button>
+        </div>
+        <div className="cust-sig__body">
+          <span className="cust-sig__count">{plural(answers.length, 'contact')} answered · latest answer each</span>
+          {answers.map((r) => {
+            const contact = contactById(r.contactId)
+            const group = npsGroup(r.score)
+            return (
+              <button key={r.id} type="button" className="cust-sig__card" onClick={() => onOpenContact(r.contactId)}>
+                <span className="cust-sig__row">
+                  <Avatar initial={contact?.name[0] ?? '?'} size="small" color="violet" />
+                  <span className="cust-sig__who">{contact?.name}</span>
+                  <span className="cust-sig__sep" />
+                  <span className={`cust-sig__score cust-sig__score--${group}`}>{r.score} · {group[0].toUpperCase() + group.slice(1)}</span>
+                  <span className="cust-ins__spacer" />
+                  <span className="cust-sig__date">{fmtDate(r.date)}</span>
+                </span>
+                {r.comment && <span className="cust-sig__row"><span className="cust-sig__preview">“{r.comment}”</span></span>}
+              </button>
+            )
+          })}
         </div>
       </div>
     </div>

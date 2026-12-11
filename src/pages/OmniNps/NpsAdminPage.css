@@ -1,10 +1,11 @@
 /* Admin Panel › Self service › NPS. Colours use tokens only. */
 .na { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .na-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 24px; padding: 14px 20px; border-bottom: 1px solid var(--slateBorderLight); }
+.na-head__side { display: flex; flex: none; align-items: center; gap: 16px; }
 .na-head__text { display: flex; flex-direction: column; gap: 2px; }
 .na-head__title { display: inline-flex; align-items: center; gap: 10px; margin: 0; font: var(--fontWeightMedium) 16px/24px var(--fontFamily); color: var(--slateTextBody); }
 .na-head__sub { margin: 0; font: var(--text-body-md-regular); color: var(--slateTextSubtle); }
-.na-scroll { flex: 1; min-height: 0; padding: 20px; overflow: auto; overscroll-behavior: contain; }
+.na-scroll { position: relative; flex: 1; min-height: 0; padding: 20px; overflow: auto; overscroll-behavior: contain; }
 .na-banner { display: flex; align-items: center; gap: 8px; max-width: 1240px; margin-bottom: 20px; padding: 10px 14px; border: 1px solid var(--blueBorderLight); border-radius: 8px; background: var(--blueSurfaceSubtle); font: var(--text-body-md-regular); color: var(--blueTextTitle); }
 .na-cols { display: flex; align-items: flex-start; gap: 24px; max-width: 1240px; }
 .na-settings { display: flex; flex: 3; flex-direction: column; gap: 16px; min-width: 0; }
@@ -26,32 +27,44 @@
 .na-field { display: flex; flex-direction: column; gap: 10px; }
 .na-field .hot-radio-group { gap: 10px; }
 .na-field .hot-radio-group__label, .na-label { font: var(--text-body-md-medium); color: var(--slateTextBody); }
-.na-select { max-width: 100%; }
+.na-select { display: flex; flex-direction: column; gap: 6px; max-width: 100%; }
+.na-select__help { margin: 0; font: var(--text-body-sm-regular); color: var(--slateTextSubtle); }
+.na-tiplabel { display: inline-flex; align-items: center; gap: 6px; }
+.na-tip { display: inline-flex; color: var(--slateIconsSubtle); cursor: help; }
+.na-tip:focus-visible { outline: 2px solid var(--primaryBorderDefault); outline-offset: 2px; border-radius: 4px; }
+.na-select__custom { width: 100%; }
 .na-select .hot-field__box, .na-select .hot-field__control { cursor: pointer; caret-color: transparent; user-select: none; }
 .na-fieldset--off .na-select .hot-field__box, .na-fieldset--off .na-select .hot-field__control { cursor: default; }
 .na-hint { margin: 0; font: var(--text-body-xs-regular); color: var(--slateTextSubtle); }
 
-/* Channels: expandable list scalable to 6+ channels */
-.na-channel-list { display: flex; flex-direction: column; }
-.na-channel + .na-channel { border-top: 1px solid var(--slateBorderLight); }
-.na-channel__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
-.na-channel__head:hover { background: var(--slateSurfaceSubtle); }
-.na-channel__trigger { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; color: var(--slateIconsSubtle); cursor: pointer; }
-.na-channel__trigger:focus-visible { outline: 2px solid var(--primaryBorderDefault); outline-offset: 2px; border-radius: 4px; }
-.na-channel__name { font: var(--text-body-md-medium); color: var(--slateTextBody); }
-.na-channel__switch { flex: none; }
-.na-channel__body { display: flex; flex-direction: column; gap: 16px; padding: 4px 16px 16px 42px; }
-.na-channel__body--off { opacity: 0.7; }
-.na-custom-q { display: flex; flex-direction: column; gap: 10px; }
+/* Channels: every connected channel, read-only, with how NPS goes out on it */
+.na-chlist { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.na-ch { display: flex; align-items: flex-start; gap: 14px; padding: 14px 16px; }
+.na-ch + .na-ch { border-top: 1px solid var(--slateBorderLight); }
+.na-ch__icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 8px; background: var(--slateSurfaceSubtle); color: var(--slateTextBody); }
+.na-ch__main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.na-ch__name { font: var(--text-body-md-medium); color: var(--slateTextBody); }
+.na-ch__how { font: var(--text-body-sm-regular); color: var(--slateTextSubtle); }
+.na-ch__extra { padding-top: 10px; }
+.na-ch__side { display: flex; flex: none; align-items: center; gap: 4px; }
+
+/* Survey page: the logo */
+.na-logo { display: flex; align-items: center; gap: 16px; }
+.na-logo__box { display: flex; flex: none; align-items: center; justify-content: center; width: 160px; height: 64px; box-sizing: border-box; padding: 8px; border: 1px dashed var(--slateBorderDefault); border-radius: 8px; background: var(--slateSurfaceSubtle); }
+.na-logo__box img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.na-logo__actions { display: flex; flex-direction: column; gap: 6px; }
+.na-logo__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.na-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 
 /* Preview: sticky on the right */
 .na-preview { position: sticky; top: 0; display: flex; flex: 2; flex-direction: column; gap: 12px; min-width: 340px; }
 .na-preview__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .na-preview__title { display: inline-flex; align-items: center; gap: 8px; }
-.na-preview__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.na-preview__bar { display: flex; overflow-x: auto; }
 .na-preview__bar .hot-tabs--filled .hot-tab { width: auto; padding: 0 14px; white-space: nowrap; }
 .na-preview__stage { display: flex; justify-content: center; align-items: flex-start; box-sizing: border-box; height: 498px; padding: 24px 20px; border: 1px solid var(--slateBorderLight); border-radius: 12px; background: var(--slateSurfaceSubtle); overflow: auto; }
 .na-preview__stage--email > *, .na-preview__stage--slack > * { margin: auto; }
+.na-preview__stage--whatsapp, .na-preview__stage--sms { padding: 16px; }
 .na-preview__stage--chat { align-items: stretch; }
 .na-preview__stage--chat .on-site { min-height: 0; height: 100%; border: 1px solid var(--slateBorderLight); border-radius: 8px; }
 .na-preview__stage--page { padding: 0; align-items: stretch; }

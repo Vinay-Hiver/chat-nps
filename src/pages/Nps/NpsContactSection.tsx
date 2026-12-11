@@ -1,5 +1,5 @@
 import { Row } from '../../patterns/RightPanel/ChannelRightPanel'
-import { CUSTOMERS_PERIOD, FEW_ANSWERS, GROUP_LABEL, accountById, accountNps, contactById, fmtDate, fmtNps, historyForContact, npsGroup } from './data'
+import { CUSTOMERS_PERIOD, FEW_ANSWERS, GROUP_LABEL, accountById, accountNps, contactById, fmtDate, fmtNps, latestForContact, npsGroup } from './data'
 import './nps.css'
 
 /** Colour band for an account's NPS: red below 0, amber up to 29, green from 30. */
@@ -8,13 +8,13 @@ const band = (nps: number) => (nps < 0 ? 'detractor' : nps >= 30 ? 'promoter' : 
 type Props = { contactId: string | undefined; onOpenConversation?: (id: string) => void; onOpenAccount: (id: string) => void }
 
 /**
- * NPS rows inside the right panel's Contact details (spec §7, Agent or CSM): the contact's latest score with its group
- * and date, then their account as a link with the account's NPS, on one line.
+ * NPS rows inside the right panel's Contact details (spec §7, Agent or CSM): the contact's latest score, however old,
+ * with its group and date, then their account as a link with the account's NPS (last 12 months).
  */
 export function NpsContactRows({ contactId, onOpenAccount }: Props) {
   const contact = contactId ? contactById(contactId) : undefined
   if (!contact) return null
-  const [latest] = historyForContact(contact.id)
+  const latest = latestForContact(contact.id)
   const account = accountById(contact.accountId)
   const accNps = account ? accountNps(account.id, CUSTOMERS_PERIOD).nps : null
   return (
@@ -39,6 +39,19 @@ export function NpsContactRows({ contactId, onOpenAccount }: Props) {
   )
 }
 
+/** The account's NPS value over the last 12 months, shared by the right panel and Customers › Account details. */
+export function NpsAccountValue({ accountId }: { accountId: string }) {
+  const acc = accountNps(accountId, CUSTOMERS_PERIOD)
+  if (acc.nps === null) return <>-</>
+  return (
+    <span className="nps-rp__line">
+      <span className={`nps-rp__num nps-rp__num--${band(acc.nps)}`}>{fmtNps(acc.nps)}</span>
+      <span className="nps-rp__muted" aria-hidden="true">•</span>
+      <span className="nps-rp__muted">{acc.split.total} contact{acc.split.total === 1 ? '' : 's'}{acc.split.total < FEW_ANSWERS ? ' · few answers' : ''}</span>
+    </span>
+  )
+}
+
 /**
  * The NPS row inside the right panel's Account details: the account's NPS over the last 12 months and how many
  * contacts it's based on.
@@ -46,18 +59,7 @@ export function NpsContactRows({ contactId, onOpenAccount }: Props) {
 export function NpsAccountRows({ contactId }: Pick<Props, 'contactId'> & Partial<Props>) {
   const account = accountById(contactId ? contactById(contactId)?.accountId : undefined)
   if (!account) return null
-  const acc = accountNps(account.id, CUSTOMERS_PERIOD)
-  return (
-    <Row icon="csat" label="NPS">
-      {acc.nps === null ? '-' : (
-        <span className="nps-rp__line">
-          <span className={`nps-rp__num nps-rp__num--${band(acc.nps)}`}>{fmtNps(acc.nps)}</span>
-          <span className="nps-rp__muted" aria-hidden="true">•</span>
-          <span className="nps-rp__muted">{acc.split.total} contact{acc.split.total === 1 ? '' : 's'}{acc.split.total < FEW_ANSWERS ? ' · few answers' : ''}</span>
-        </span>
-      )}
-    </Row>
-  )
+  return <Row icon="csat" label="NPS"><NpsAccountValue accountId={account.id} /></Row>
 }
 
 /** The contact's name, email and phone for Contact details, and their account's name and domain for Account details. */

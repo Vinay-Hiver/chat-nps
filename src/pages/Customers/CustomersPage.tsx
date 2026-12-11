@@ -15,20 +15,68 @@ import { MainNav } from '../../patterns/MainNav'
 import { navSampleFooterItems, navSampleItems } from '../../patterns/MainNav/sampleData'
 import { PageLayout } from '../../patterns/PageLayout'
 import {
-  ACCOUNTS, CONTACTS, CUSTOMERS_PERIOD, FEW_ANSWERS, INBOX_LABEL, accountById, accountNps, contactById, contactsOf, conversationIdFor, fmtDate,
+  ACCOUNTS, CONTACTS, CUSTOMERS_PERIOD, FEW_ANSWERS, GROUP_LABEL, INBOX_LABEL, accountById, accountNps, contactById, contactsOf, conversationDate, conversationIdFor, fmtDate,
   historyForContact, latestForContact, npsGroup,
 } from '../Nps/data'
 import type { Account, Contact, NpsResponse } from '../Nps/data'
 import type { NavTarget, Navigate } from '../Nps/nav'
 import { NpsValue, ScoreTag, SortHeader } from '../Nps/shared'
 import type { SortDir } from '../Nps/shared'
+import { NpsAccountValue } from '../Nps/NpsContactSection'
+import { firstInbox, inboxById, useNps } from '../OmniNps/store'
+import type { Answer as OmniAnswer, Contact as OmniContact } from '../OmniNps/store'
+import { REPORT_TODAY, reportAnswersForContact, reportContactById } from '../OmniNps/reportData'
 import '../Nps/nps.css'
 import { AccountInsights } from './AccountInsights'
 import { ConversationModal } from './ConversationModal'
 import './CustomersPage.css'
 
 type View = 'accounts' | 'contacts'
-type Open = { kind: 'account'; id: string } | { kind: 'contact'; id: string; fromAccount?: string } | null
+type ContactTab = 'conversations' | 'activity'
+type Open = { kind: 'account'; id: string } | { kind: 'contact'; id: string; fromAccount?: string; tab?: ContactTab } | null
+type ContactHistoryItem = NpsResponse & { sourceLabel?: string; hasModal?: boolean }
+type ResolvedContact = { contact: Contact; accountName: string | null; history: ContactHistoryItem[] }
+
+const DAY_MS = 86_400_000
+
+function resolveContact(id: string, omniContacts: OmniContact[], omniAnswers: OmniAnswer[]): ResolvedContact | null {
+  const toOmniHistory = (contactKey: string, items: { id: string; channel: NpsResponse['channel']; score: number; comment?: string; date: Date }[]): ContactHistoryItem[] =>
+    items.map((a) => {
+      const inboxName = inboxById(firstInbox(a.channel ?? 'chat')).name
+      return {
+        id: a.id, contactId: contactKey, score: a.score, comment: a.comment || undefined, date: a.date.toISOString(),
+        inbox: 'chat-support', channel: a.channel, topic: `${inboxName} conversation`, reply: '', sourceLabel: inboxName, hasModal: false,
+      }
+    })
+  if (id.startsWith('rep-')) {
+    const rc = reportContactById(id)
+    if (!rc) return null
+    const acc = ACCOUNTS.find((a) => a.name === rc.account)
+    return {
+      contact: { id: rc.id, name: rc.name, email: rc.email ?? '', accountId: acc?.id ?? null, phone: rc.phone },
+      accountName: rc.account,
+      history: toOmniHistory(rc.id, reportAnswersForContact(rc.id)),
+    }
+  }
+  if (id.startsWith('omni:')) {
+    const rawId = id.slice(5)
+    const oc = omniContacts.find((c) => c.id === rawId)
+    if (!oc) return null
+    const acc = ACCOUNTS.find((a) => a.name === oc.account)
+    const items = omniAnswers
+      .filter((a) => a.contactId === rawId)
+      .sort((a, b) => b.day - a.day)
+      .map((a) => ({ id: a.sendId, channel: a.channel, score: a.score, comment: a.comment, date: new Date(REPORT_TODAY.getTime() + a.day * DAY_MS) }))
+    return {
+      contact: { id, name: oc.name, email: oc.email ?? '', accountId: acc?.id ?? null, phone: oc.phone },
+      accountName: oc.account ?? null,
+      history: toOmniHistory(id, items),
+    }
+  }
+  const c = contactById(id)
+  if (!c) return null
+  return { contact: c, accountName: accountById(c.accountId)?.name ?? null, history: historyForContact(c.id).map((r) => ({ ...r, hasModal: true })) }
+}
 
 /**
  * Customers, rebuilt from the product screens (web-screens/): Accounts and Contacts lists, an account (Overview,
@@ -37,14 +85,22 @@ type Open = { kind: 'account'; id: string } | { kind: 'contact'; id: string; fro
  * the last 12 months.
  */
 export function CustomersPage({ onNavigate, target }: { onNavigate?: Navigate; target?: NavTarget }) {
+  const { contacts: omniContacts, answers: omniAnswers } = useNps()
   const [view, setView] = useState<View>(target?.customersView ?? (target?.contactId ? 'contacts' : 'accounts'))
-  const [open, setOpen] = useState<Open>(target?.accountId ? { kind: 'account', id: target.accountId } : target?.contactId ? { kind: 'contact', id: target.contactId } : null)
+  const [open, setOpen] = useState<Open>(
+    target?.accountId
+      ? { kind: 'account', id: target.accountId }
+      : target?.contactId
+        ? { kind: 'contact', id: target.contactId, tab: target.contactTab }
+        : null
+  )
   // Conversations open in a modal over Customers, like the product, so the page stays where it was.
   const [conversationId, setConversationId] = useState<string | null>(null)
   const openConversation = (id: string) => setConversationId(id)
   const openAccount = (id: string) => setOpen({ kind: 'account', id })
-  const openContact = (id: string, fromAccount?: string) => setOpen({ kind: 'contact', id, fromAccount })
+  const openContact = (id: string, fromAccount?: string, tab?: ContactTab) => setOpen({ kind: 'contact', id, fromAccount, tab })
   const toList = (v: View) => { setView(v); setOpen(null) }
+  const resolved = open?.kind === 'contact' ? resolveContact(open.id, omniContacts, omniAnswers) : null
 
   return (
     <PageLayout
@@ -59,10 +115,12 @@ export function CustomersPage({ onNavigate, target }: { onNavigate?: Navigate; t
         </header>
         <div className="cust-body">
           {open?.kind === 'account' ? (
-            <AccountView account={accountById(open.id)!} onBack={() => toList('accounts')} onOpenContact={(id) => openContact(id, open.id)} onOpenConversation={openConversation} />
-          ) : open?.kind === 'contact' ? (
+            <AccountView account={accountById(open.id)!} onBack={() => toList('accounts')} onOpenContact={(id, tab) => openContact(id, open.id, tab)} onOpenConversation={openConversation} />
+          ) : open?.kind === 'contact' && resolved ? (
             <ContactView
-              contact={contactById(open.id)!} fromAccount={accountById(open.fromAccount)}
+              key={`${open.id}-${open.tab ?? 'conversations'}`}
+              contact={resolved.contact} accountName={resolved.accountName} history={resolved.history}
+              fromAccount={accountById(open.fromAccount)} initialTab={open.tab}
               onBack={() => toList('contacts')} onOpenAccount={openAccount} onOpenConversation={openConversation}
             />
           ) : (
@@ -166,27 +224,30 @@ function MoreDetails({ fields }: { fields: [string, ReactNode][] }) {
   )
 }
 
-/** One conversation as a card: contact, status and NPS on top, the topic under it, date and inbox on the right. */
-function ConversationCard({ r, onOpen }: { r: NpsResponse; onOpen: () => void }) {
-  const c = contactById(r.contactId)!
-  return (
-    <button type="button" className="cust-conv" onClick={onOpen}>
+/**
+ * One conversation as a card: contact and status on top, the topic under it, date and inbox on the right. No NPS: the
+ * survey goes out days after a conversation closes and is about the relationship, so it lives on the contact.
+ */
+function ConversationCard({ r, contactName, sourceLabel, onOpen }: { r: ContactHistoryItem; contactName?: string; sourceLabel?: string; onOpen?: () => void }) {
+  const name = contactName ?? contactById(r.contactId)?.name ?? 'Contact'
+  const inner = (
+    <>
       <span className="cust-conv__main">
         <span className="cust-conv__line">
           <Icon name="conversation" size={16} />
-          <span className="cust-conv__name">{c.name}</span>
+          <span className="cust-conv__name">{name}</span>
           <span className="cust-conv__sep" />
           <span className="cust-conv__status"><Icon name="closedstatus" size={16} />Closed</span>
-          <ScoreTag score={r.score} />
         </span>
         <span className="cust-conv__topic">{r.topic}</span>
       </span>
       <span className="cust-conv__side">
-        <span>{fmtDate(r.date)}</span>
-        <span className="cust-conv__inbox"><Icon name="chatinbox" size={14} />{INBOX_LABEL[r.inbox]}</span>
+        <span>{fmtDate(conversationDate(r))}</span>
+        <span className="cust-conv__inbox"><Icon name="chatinbox" size={14} />{sourceLabel ?? INBOX_LABEL[r.inbox]}</span>
       </span>
-    </button>
+    </>
   )
+  return onOpen ? <button type="button" className="cust-conv" onClick={onOpen}>{inner}</button> : <div className="cust-conv">{inner}</div>
 }
 
 /* ---------- Accounts list ---------- */
@@ -208,7 +269,7 @@ function AccountsList({ onOpen }: { onOpen: (id: string) => void }) {
     { key: 'name', header: 'Account name', width: '20%', render: (r) => <span className="cust-strong">{r.name}</span> },
     { key: 'domain', header: 'Domain', width: '18%', render: (r) => <Tag>{r.domain}</Tag> },
     {
-      key: 'nps', header: <SortHeader label="NPS" dir={sort} onChange={setSort} />, width: '16%',
+      key: 'nps', header: <SortHeader label="NPS (Last 12 months)" dir={sort} onChange={setSort} />, width: '19%',
       render: (r) => r.nps === null ? <Dash /> : (
         <span className="nps-cell" title={r.split.total < FEW_ANSWERS ? `Based on few answers: fewer than ${FEW_ANSWERS} contacts` : undefined}>
           <NpsValue value={r.nps} /><span className="nps-cell__muted">· {r.split.total} contact{r.split.total === 1 ? '' : 's'}</span>
@@ -269,7 +330,7 @@ function ContactsList({ onOpen, onOpenAccount }: { onOpen: (id: string) => void;
 
 /* ---------- An account ---------- */
 
-function AccountView({ account, onBack, onOpenContact, onOpenConversation }: { account: Account; onBack: () => void; onOpenContact: (id: string) => void; onOpenConversation: (id: string) => void }) {
+function AccountView({ account, onBack, onOpenContact, onOpenConversation }: { account: Account; onBack: () => void; onOpenContact: (id: string, tab?: ContactTab) => void; onOpenConversation: (id: string) => void }) {
   const [tab, setTab] = useState('overview')
   const contacts = contactsOf(account.id)
   const conversations = contacts.flatMap((c) => historyForContact(c.id)).sort((a, b) => b.date.localeCompare(a.date))
@@ -283,6 +344,7 @@ function AccountView({ account, onBack, onOpenContact, onOpenConversation }: { a
             <DetailRow icon="building" label="Account">{account.name}</DetailRow>
             <DetailRow icon="domain" label="Domain"><Tag>{account.domain}</Tag></DetailRow>
             <DetailRow icon="contact" label="Contacts">{contacts.length}</DetailRow>
+            <DetailRow icon="csat" label="NPS"><NpsAccountValue accountId={account.id} /></DetailRow>
             <hr className="cust-rule" />
             <MoreDetails fields={[['Account Owner', account.owner], ['CS Rep', account.csRep], ['Close Date', account.closeDate], ['Country', account.country], ['MRR', account.mrr]]} />
           </div>
@@ -317,12 +379,12 @@ function AccountContacts({ contacts, onOpen }: { contacts: Contact[]; onOpen: (i
 
 /* ---------- A contact ---------- */
 
-function ContactView({ contact, fromAccount, onBack, onOpenAccount, onOpenConversation }: {
-  contact: Contact; fromAccount?: Account; onBack: () => void; onOpenAccount: (id: string) => void; onOpenConversation: (id: string) => void
+function ContactView({ contact, accountName, history, fromAccount, initialTab = 'conversations', onBack, onOpenAccount, onOpenConversation }: {
+  contact: Contact; accountName: string | null; history: ContactHistoryItem[]; fromAccount?: Account; initialTab?: ContactTab; onBack: () => void; onOpenAccount: (id: string) => void; onOpenConversation: (id: string) => void
 }) {
-  const [tab, setTab] = useState('conversations')
+  const [tab, setTab] = useState<string>(initialTab)
   const account = accountById(contact.accountId)
-  const history = historyForContact(contact.id)
+  const [latest] = history
   return (
     <>
       <Crumbs items={fromAccount
@@ -333,10 +395,18 @@ function ContactView({ contact, fromAccount, onBack, onOpenAccount, onOpenConver
           <div className="cust-panel__head"><Icon name="document" size={16} />Contact details<Button iconOnly variant="ghost" size="xs" aria-label="Edit contact"><Icon name="edit" size={16} /></Button></div>
           <div className="cust-panel__body">
             <span className="cust-person"><Avatar initial={contact.name[0]} color={avatarColor(contact.id)} />{contact.name}</span>
-            <DetailRow icon="emailinbox" label="Email"><span className="cust-email">{contact.email}</span></DetailRow>
+            <DetailRow icon="emailinbox" label="Email">{contact.email ? <span className="cust-email">{contact.email}</span> : '-'}</DetailRow>
             <DetailRow icon="phone" label="Phone">{contact.phone ?? '-'}</DetailRow>
             <DetailRow icon="building" label="Account">
-              {account ? <button type="button" className="nps-link cust-link" onClick={() => onOpenAccount(account.id)}>{account.name}</button> : '-'}
+              {account ? <button type="button" className="nps-link cust-link" onClick={() => onOpenAccount(account.id)}>{account.name}</button> : (accountName ?? '-')}
+            </DetailRow>
+            <DetailRow icon="csat" label="Score">
+              {latest ? (
+                <span className="nps-rp__line">
+                  <span className={`nps-rp__num nps-rp__num--${npsGroup(latest.score)}`}>{latest.score} · {GROUP_LABEL[npsGroup(latest.score)]}</span>
+                  <span className="nps-rp__muted">{fmtDate(latest.date)}</span>
+                </span>
+              ) : '-'}
             </DetailRow>
             <hr className="cust-rule" />
             <MoreDetails fields={[['Country', contact.country], ['Contact Owner', account?.owner], ['Plan', account ? 'Business' : undefined], ['MRR', account?.mrr]]} />
@@ -348,24 +418,65 @@ function ContactView({ contact, fromAccount, onBack, onOpenAccount, onOpenConver
           </div>
           {tab === 'conversations' ? (
             <div className="cust-convs">
-              {history.length ? history.map((r) => <ConversationCard key={r.id} r={r} onOpen={() => onOpenConversation(conversationIdFor(r))} />)
-                : <p className="cust-empty">No conversations with this contact yet.</p>}
+              {history.length ? history.map((r) => (
+                <ConversationCard
+                  key={r.id} r={r} contactName={contact.name} sourceLabel={r.sourceLabel}
+                  onOpen={r.hasModal !== false ? () => onOpenConversation(conversationIdFor(r)) : undefined}
+                />
+              )) : <p className="cust-empty">No conversations with this contact yet.</p>}
             </div>
           ) : (
-            <ol className="cust-activity">
-              {history.length ? history.map((r) => (
-                <li key={r.id}>
-                  <span className="cust-activity__dot" />
-                  <span className="cust-activity__text">
-                    <span>Answered the NPS question <ScoreTag score={r.score} /></span>
-                    <span className="nps-cell__muted">{fmtDate(r.date)} · {INBOX_LABEL[r.inbox]} · {r.topic}</span>
-                  </span>
-                </li>
-              )) : <p className="cust-empty">No activity yet.</p>}
-            </ol>
+            <ContactActivity history={history} onOpenConversation={onOpenConversation} />
           )}
         </section>
       </div>
     </>
+  )
+}
+
+/**
+ * The contact's timeline, newest first: closed conversations and NPS answers as separate events. The NPS answer is its
+ * own event, dated when the contact answered, so it sits near the conversations before it without being tied to one.
+ */
+const CHANNEL_SOURCE: Record<'email' | 'chat' | 'slack' | 'whatsapp' | 'sms', string> = {
+  email: 'Via email',
+  chat: 'On the chat card',
+  slack: 'Via Slack',
+  whatsapp: 'Via WhatsApp',
+  sms: 'Via SMS',
+}
+
+function ContactActivity({ history, onOpenConversation }: { history: ContactHistoryItem[]; onOpenConversation: (id: string) => void }) {
+  type Item = { key: string; date: string; node: ReactNode }
+  const items: Item[] = history.flatMap((r) => [
+    {
+      key: `${r.id}-nps`, date: r.date,
+      node: (
+        <span className="cust-activity__text">
+          <span>Answered NPS <ScoreTag score={r.score} /></span>
+          {r.comment && <span className="cust-activity__quote">“{r.comment}”</span>}
+          <span className="nps-cell__muted">{fmtDate(r.date)} · {CHANNEL_SOURCE[r.channel ?? 'chat']}</span>
+        </span>
+      ),
+    },
+    {
+      key: `${r.id}-conv`, date: conversationDate(r),
+      node: (
+        <span className="cust-activity__text">
+          <span>
+            {r.hasModal !== false
+              ? <>Conversation closed: <button type="button" className="nps-link cust-link" onClick={() => onOpenConversation(conversationIdFor(r))}>{r.topic}</button></>
+              : 'Conversation closed'}
+          </span>
+          <span className="nps-cell__muted">{fmtDate(conversationDate(r))} · {r.sourceLabel ?? INBOX_LABEL[r.inbox]}</span>
+        </span>
+      ),
+    },
+  ]).sort((a, b) => b.date.localeCompare(a.date))
+  if (!items.length) return <p className="cust-empty">No activity yet.</p>
+  return (
+    <ol className="cust-activity">
+      {items.map((it) => <li key={it.key}><span className="cust-activity__dot" />{it.node}</li>)}
+    </ol>
   )
 }

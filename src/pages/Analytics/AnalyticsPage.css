@@ -186,6 +186,9 @@
 .ap-fb__subjecttext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ap-fb__newtab { flex: none; opacity: 0; transition: opacity 120ms; }
 .ap-fb__subject:hover .ap-fb__newtab, .ap-fb__subject:focus-visible .ap-fb__newtab { opacity: 1; }
+.ap-fb__list--omni .ap-fb__row { grid-template-columns: minmax(0, 1fr) 150px 180px; }
+.ap-fb__contact { display: inline-flex; align-items: center; min-width: 0; padding: 0; border: 0; background: none; font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--primaryTextLabel); text-align: left; cursor: pointer; }
+.ap-fb__contact:hover { text-decoration: underline; }
 .ap-fb__comment { margin: 0; font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextTitle); }
 .ap-fb__comment--none { color: var(--slateTextSubtle); }
 .ap-fb__meta { display: flex; flex-direction: column; gap: 4px; font: var(--fontWeightRegular) 13px/18px var(--fontFamily); color: var(--slateTextTitle); }

@@ -1,4 +1,5 @@
-// Screen A: Admin Panel › Self service › NPS. Settings on the left, sticky live preview on the right.
+// Admin Panel › Self service › NPS. One setup for the whole account: settings on the left, sticky live preview on the right.
+// The admin doesn't pick channels: every connected channel can carry NPS, and Hiver picks one per contact.
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '../../components/Button'
@@ -10,47 +11,55 @@ import { Radio, RadioGroup } from '../../components/Radio'
 import { Switch } from '../../components/Switch'
 import { Tabs } from '../../components/Tabs'
 import { Tag } from '../../components/Tag'
-import { TooltipBubble } from '../../components/Tooltip'
+import { Tooltip, TooltipBubble } from '../../components/Tooltip'
 import { Icon } from '../../icons/Icon'
-import { ACTIVITY_MONTHS, CHANNELS, CHAT_FALLBACKS, INBOXES, KNOWN_FOR, PERIODS, WAITS, channelLabel, estimate, isDomain, useNps } from './store'
+import { ACTIVITY_MONTHS, CHANNELS, CHAT_FALLBACK_DAYS, INBOXES, PERIODS, SUBJECT, WAITS, WHATSAPP_TEMPLATES, channelLabel, estimate, isDomain, useNps } from './store'
 import type { Channel, NpsSettings } from './store'
-import { ChatCard, EmailSurvey, SlackSurvey, SurveyPage } from './Surveys'
+import { ChatCard, EmailSurvey, SlackSurvey, SmsSurvey, SurveyPage, WhatsAppSurvey } from './Surveys'
 import type { PageState } from './Surveys'
 import './NpsAdminPage.css'
 
 type Set = <K extends keyof NpsSettings>(k: K, v: NpsSettings[K]) => void
+type PreviewTab = Channel | 'page'
+const periodValid = (n: number) => Number.isInteger(n) && n >= 1 && n <= 365
+
+/** How each channel carries NPS, shown in the Channels card. */
+const CHANNEL_HOW: Record<Channel, string> = {
+  email: 'A survey email sent to the customer’s last-used inbox.',
+  chat: `Shown on their next visit, or emailed after ${CHAT_FALLBACK_DAYS} days.`,
+  slack: 'Customers rate their experience using 0–10 buttons in Slack.',
+  whatsapp: 'Sent using an approved template with a 0–10 rating scale.',
+  sms: 'A text message with a link to the survey.',
+}
 
 export function NpsAdminPage() {
-  const { saved, save, setEnabled, contacts, today } = useNps()
+  const { saved, save, setEnabled, contacts, today, connected } = useNps()
   const [draft, setDraft] = useState<NpsSettings>(saved)
   const [toast, setToast] = useState<string | null>(null)
-  const [activeChannel, setActiveChannel] = useState<Channel | null>('email')
-  const [previewChannel, setPreviewChannel] = useState<Channel>('email')
-  const [previewView, setPreviewView] = useState<'message' | 'page'>('message')
-  const [previewModal, setPreviewModal] = useState<Channel | null>(null)
+  const [preview, setPreview] = useState<PreviewTab>('email')
+  // The survey page only exists when email or SMS can link to it.
+  const hasPage = connected.includes('email') || connected.includes('sms')
+  const tab: PreviewTab = preview === 'page' ? (hasPage ? 'page' : connected[0]) : connected.includes(preview) ? preview : connected[0]
   // The switch saves straight away; keep the draft's copy of it in step.
   useEffect(() => setDraft((d) => ({ ...d, enabled: saved.enabled })), [saved.enabled])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 2600); return () => clearTimeout(t) }, [toast])
 
   const set: Set = (k, v) => setDraft((d) => ({ ...d, [k]: v }))
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
-  const invalid = !draft.question.trim() || draft.channels.some((c) => draft.channelQuestions[c] !== undefined && !draft.channelQuestions[c]!.trim())
+  const invalid = !draft.question.trim() || !periodValid(draft.period)
   const on = saved.enabled
-
-  const selectChannel = (channel: Channel, expand: boolean) => {
-    setActiveChannel((cur) => (expand ? channel : cur === channel ? null : channel))
-    setPreviewChannel(channel)
-    setPreviewView('message')
-  }
 
   return (
     <div className="na">
       <header className="na-head">
         <div className="na-head__text">
           <h1 className="na-head__title">NPS <Tag color={on ? 'green' : 'default'}>{on ? 'On' : 'Off'}</Tag></h1>
-          <p className="na-head__sub">Ask your active customers how likely they are to recommend you, on a regular schedule.</p>
+          <p className="na-head__sub">Ask your customers how likely they are to recommend you. Set it up once: each customer gets the survey on one channel, chosen by Hiver.</p>
         </div>
-        <Switch size="large" checked={on} onChange={(e) => setEnabled(e.target.checked)} aria-label="NPS survey" />
+        <div className="na-head__side">
+          <ConnectedPicker />
+          <Switch size="large" checked={on} onChange={(e) => setEnabled(e.target.checked)} aria-label="NPS survey" />
+        </div>
       </header>
 
       <div className="na-scroll">
@@ -59,20 +68,17 @@ export function NpsAdminPage() {
           <div className="na-settings">
             <fieldset className={`na-fieldset${on ? '' : ' na-fieldset--off'}`} disabled={!on}>
               <SurveyCard s={draft} set={set} />
-              <ChannelsCard s={draft} set={set} readOnly={!on} expanded={activeChannel} onSelect={selectChannel} />
+              <ChannelsCard s={draft} set={set} readOnly={!on} connected={connected} previewing={tab} onPreview={setPreview} />
               <WhoCard s={draft} set={set} readOnly={!on} />
               <WhenCard s={draft} set={set} readOnly={!on} />
+              {hasPage && <SurveyPageCard s={draft} set={set} readOnly={!on} onPreview={() => setPreview('page')} />}
             </fieldset>
-            <p className="na-estimate"><Icon name="team" size={16} />About {estimate(draft, contacts, today)} contacts will be asked in the next 30 days</p>
-            <div><Button variant="secondary" size="sm" iconLeft={<Icon name="view" size={16} />} disabled={invalid} onClick={() => setPreviewModal(previewChannel)}>Preview survey</Button></div>
+            <div className="na-foot">
+              <p className="na-estimate"><Icon name="team" size={16} />About {estimate(draft, contacts, today, connected)} contacts will be asked in the next 30 days</p>
+              <Button variant="secondary" size="sm" disabled={!on || invalid} onClick={() => setToast('Test survey sent to you')}>Send a test to me</Button>
+            </div>
           </div>
-          <Preview
-            s={draft}
-            channel={previewChannel}
-            onChannelChange={(c) => { setPreviewChannel(c); setPreviewView('message') }}
-            view={previewView}
-            onViewChange={setPreviewView}
-          />
+          <Preview s={draft} tab={tab} onTab={setPreview} connected={connected} hasPage={hasPage} />
         </div>
       </div>
 
@@ -82,7 +88,6 @@ export function NpsAdminPage() {
       </div>
 
       {toast && <div className="na-toast" role="status"><TooltipBubble>{toast}</TooltipBubble></div>}
-      {previewModal && <PreviewSurveyModal s={draft} channel={previewModal} onClose={() => setPreviewModal(null)} />}
     </div>
   )
 }
@@ -103,129 +108,62 @@ function Card({ title, subtitle, children, note, flush }: { title: string; subti
 function SurveyCard({ s, set }: { s: NpsSettings; set: Set }) {
   const empty = !s.question.trim()
   return (
-    <Card title="Survey">
-      <div className="na-question-group">
-        <Input label="Question" fullWidth value={s.question} onChange={(e) => set('question', e.target.value)} error={empty} helperText={empty ? 'The question can’t be empty.' : undefined} />
-        <div className="na-subcard">
-          <div className="na-subcard__head">
-            <Switch checked={s.askComment} onChange={(e) => set('askComment', e.target.checked)} label="Ask for a comment" />
-          </div>
-          {s.askComment && (
-            <div className="na-subcard__body">
-              <Input label="Detractors (0 to 6)" fullWidth value={s.detractorPrompt} onChange={(e) => set('detractorPrompt', e.target.value)} />
-              <Input label="Passives (7 and 8)" fullWidth value={s.passivePrompt} onChange={(e) => set('passivePrompt', e.target.value)} />
-              <Input label="Promoters (9 and 10)" fullWidth value={s.promoterPrompt} onChange={(e) => set('promoterPrompt', e.target.value)} />
-            </div>
-          )}
+    <Card title="Survey" subtitle="The same question and follow-ups are used on every channel.">
+      <Input label="Question" fullWidth value={s.question} onChange={(e) => set('question', e.target.value)} error={empty} helperText={empty ? 'The question can’t be empty.' : undefined} />
+      <div className="na-subcard">
+        <div className="na-subcard__head">
+          <Checkbox checked={s.askComment} onChange={(e) => set('askComment', e.target.checked)} label="Ask a follow-up question, based on the score" />
         </div>
+        {s.askComment && (
+          <div className="na-subcard__body">
+            <Input label="Detractors (0 to 6)" fullWidth value={s.detractorPrompt} onChange={(e) => set('detractorPrompt', e.target.value)} />
+            <Input label="Passives (7 and 8)" fullWidth value={s.passivePrompt} onChange={(e) => set('passivePrompt', e.target.value)} />
+            <Input label="Promoters (9 and 10)" fullWidth value={s.promoterPrompt} onChange={(e) => set('promoterPrompt', e.target.value)} />
+          </div>
+        )}
       </div>
       <Input label="Thank-you message" fullWidth value={s.thanks} onChange={(e) => set('thanks', e.target.value)} />
     </Card>
   )
 }
 
-function ChannelsCard({ s, set, readOnly, expanded, onSelect }: {
-  s: NpsSettings
-  set: Set
-  readOnly: boolean
-  expanded: Channel | null
-  onSelect: (c: Channel, expand: boolean) => void
-}) {
-  const emailInboxes = INBOXES.filter((i) => i.channel === 'email')
-  const fromInbox = emailInboxes.find((i) => i.id === s.sendFrom) ?? emailInboxes[0]
-
-  const toggleChannel = (c: Channel, enabled: boolean) => {
-    set('channels', enabled ? CHANNELS.map((x) => x.value).filter((v) => v === c || s.channels.includes(v)) : s.channels.filter((v) => v !== c))
-    if (enabled) onSelect(c, true)
-  }
-
-  const toggleCustomQuestion = (c: Channel, custom: boolean) => {
-    const next = { ...s.channelQuestions }
-    if (custom) next[c] = next[c] ?? s.question
-    else delete next[c]
-    set('channelQuestions', next)
-  }
-
-  const setChannelQuestion = (c: Channel, value: string) => {
-    set('channelQuestions', { ...s.channelQuestions, [c]: value })
-  }
-
+function ChannelsCard({ s, set, readOnly, connected, previewing, onPreview }: { s: NpsSettings; set: Set; readOnly: boolean; connected: Channel[]; previewing: PreviewTab; onPreview: (c: Channel) => void }) {
+  const template = WHATSAPP_TEMPLATES.find((t) => t.id === s.whatsappTemplate)!
   return (
     <Card
       title="Channels"
-      subtitle="Set up the channels you want to use. Each contact is asked on only one—the enabled channel they use most."
+      subtitle="Each customer gets one survey by email if we have their address, or on another channel they’ve used. Here’s how it’s sent on each."
       flush
     >
-      <div className="na-channel-list">
-        {CHANNELS.map((c) => {
-          const enabled = s.channels.includes(c.value)
-          const open = expanded === c.value
-          const fieldDisabled = readOnly || !enabled
-          const customQuestion = s.channelQuestions[c.value]
-          const hasCustom = customQuestion !== undefined
-          return (
-            <div key={c.value} className={`na-channel${open ? ' na-channel--open' : ''}`}>
-              <div className="na-channel__head">
-                <div
-                  role="button" tabIndex={0} aria-expanded={open}
-                  className="na-channel__trigger"
-                  onClick={() => onSelect(c.value, false)}
-                  onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(c.value, false) } }}
-                >
-                  <Icon name={open ? 'chevrondown' : 'chevronright'} size={16} />
-                  <span className="na-channel__name">{c.label}</span>
-                </div>
-                <div className="na-channel__switch" onClick={(e) => e.stopPropagation()}>
-                  <Switch checked={enabled} onChange={(e) => toggleChannel(c.value, e.target.checked)} aria-label={`Enable ${c.label} for NPS`} />
-                </div>
-              </div>
-
-              {open && (
-                <div className={`na-channel__body${!enabled ? ' na-channel__body--off' : ''}`}>
-                  {!enabled && <p className="na-hint">Turn on {c.label} to include it in NPS surveys.</p>}
-                  {c.value === 'email' && (
-                    <>
-                      <SelectField
-                        label="Send NPS emails from" text={fromInbox.name} readOnly={fieldDisabled} width={320}
-                        menu={(close) => <Dropdown variant="radio" value={s.sendFrom} options={emailInboxes.map((i) => ({ value: i.id, label: i.name, description: i.email }))} onChange={(v) => { set('sendFrom', Array.isArray(v) ? v[0] : v); close() }} />}
-                      />
-                      <Input label="Email subject" fullWidth disabled={fieldDisabled} value={s.subject} onChange={(e) => set('subject', e.target.value)} />
-                    </>
-                  )}
-                  {c.value === 'chat' && (
-                    <SelectField
-                      label="If a chat contact doesn’t visit, send by email after"
-                      helper={`Sends by email if they don’t visit in time.${!s.channels.includes('email') ? ' (Turn on Email.)' : ''}`}
-                      text={`${s.chatFallbackDays} days`} readOnly={fieldDisabled} width={420}
-                      menu={(close) => <Dropdown variant="radio" value={String(s.chatFallbackDays)} options={CHAT_FALLBACKS.map((d) => ({ value: String(d), label: `${d} days` }))} onChange={(v) => { set('chatFallbackDays', Number(Array.isArray(v) ? v[0] : v)); close() }} />}
-                    />
-                  )}
-                  {c.value === 'slack' && (
-                    <p className="na-hint">Sent by the Hiver Omni app in the contact’s Slack inbox channel.</p>
-                  )}
-                  <div className="na-custom-q">
-                    <Checkbox
-                      checked={hasCustom}
-                      disabled={fieldDisabled}
-                      onChange={(e) => toggleCustomQuestion(c.value, e.target.checked)}
-                      label={`Customize question for ${c.label}`}
-                    />
-                    {hasCustom && (
-                      <Input
-                        label="Question" fullWidth disabled={fieldDisabled}
-                        value={customQuestion}
-                        error={enabled && !customQuestion.trim()}
-                        helperText={enabled && !customQuestion.trim() ? 'The question can’t be empty.' : 'Overrides the default survey question for this channel.'}
-                        onChange={(e) => setChannelQuestion(c.value, e.target.value)}
+      <ul className="na-chlist">
+        {CHANNELS.filter((c) => connected.includes(c.value)).map((c) => (
+          <li key={c.value} className="na-ch">
+            <span className="na-ch__icon" aria-hidden><Icon name={c.icon} size={16} /></span>
+            <div className="na-ch__main">
+              <span className="na-ch__name">{c.label}</span>
+              <span className="na-ch__how">{CHANNEL_HOW[c.value]}</span>
+              {c.value === 'email' && <span className="na-hint">Subject: “{SUBJECT}” (set by Hiver)</span>}
+              {c.value === 'whatsapp' && (
+                <div className="na-ch__extra">
+                  <SelectField
+                    label="Template" text={`${template.id} · ${template.language}`} readOnly={readOnly} width={320}
+                    helper="Only templates Meta has approved can be used."
+                    menu={(close) => (
+                      <Dropdown variant="radio" value={s.whatsappTemplate}
+                        options={WHATSAPP_TEMPLATES.map((t) => ({ value: t.id, label: t.id, description: `${t.language} · ${t.status === 'approved' ? 'Approved' : 'Waiting for Meta approval'}`, disabled: t.status !== 'approved' }))}
+                        onChange={(v) => { set('whatsappTemplate', Array.isArray(v) ? v[0] : v); close() }}
                       />
                     )}
-                  </div>
+                  />
                 </div>
               )}
             </div>
-          )
-        })}
-      </div>
+            <div className="na-ch__side">
+              <Button variant="ghost" size="sm" aria-pressed={previewing === c.value} onClick={() => onPreview(c.value)}>Preview</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
     </Card>
   )
 }
@@ -234,7 +172,7 @@ function WhoCard({ s, set, readOnly }: { s: NpsSettings; set: Set; readOnly: boo
   const [domainError, setDomainError] = useState<string | null>(null)
   const excludedText = s.excludedInboxes.length === 0 ? 'Choose inboxes' : s.excludedInboxes.map((id) => INBOXES.find((i) => i.id === id)?.name).join(', ')
   return (
-    <Card title="Who gets it">
+    <Card title="Who gets it" subtitle="Only saved contacts with a verified email address or phone number.">
       <SelectField label="Only contacts with a conversation in the last" helper="Skips inactive contacts who haven’t reached out recently." text={`${s.activityMonths} months`} readOnly={readOnly} width={320}
         menu={(close) => <Dropdown variant="radio" value={String(s.activityMonths)} options={ACTIVITY_MONTHS.map((m) => ({ value: String(m), label: `${m} months` }))} onChange={(v) => { set('activityMonths', Number(Array.isArray(v) ? v[0] : v)); close() }} />} />
       <div className="na-field">
@@ -246,6 +184,7 @@ function WhoCard({ s, set, readOnly }: { s: NpsSettings; set: Set; readOnly: boo
           <div className="na-indent">
             <SelectField
               label="Excluded inboxes" text={excludedText} readOnly={readOnly} width={320}
+              helper="Conversations in these inboxes don’t count, and NPS is never sent from them."
               menu={() => (
                 <Dropdown variant="checkbox" value={s.excludedInboxes}
                   options={INBOXES.map((i) => ({ value: i.id, label: i.name, description: channelLabel(i.channel) }))}
@@ -256,18 +195,8 @@ function WhoCard({ s, set, readOnly }: { s: NpsSettings; set: Set; readOnly: boo
           </div>
         )}
       </div>
-      <div className="na-field">
-        <Switch checked={s.knownForOn} onChange={(e) => set('knownForOn', e.target.checked)} label="Only ask contacts known for at least" />
-        {s.knownForOn && (
-          <div className="na-indent">
-            <SelectField label="Known for at least" hideLabel text={`${s.knownForDays} days`} readOnly={readOnly} width={160}
-              menu={(close) => <Dropdown variant="radio" value={String(s.knownForDays)} options={KNOWN_FOR.map((d) => ({ value: String(d), label: `${d} days` }))} onChange={(v) => { set('knownForDays', Number(Array.isArray(v) ? v[0] : v)); close() }} />} />
-          </div>
-        )}
-        <span className="na-hint">Gives new contacts time to experience your product before asking.</span>
-      </div>
       <Input
-        label="Excluded email domains" fullWidth placeholder="Type a domain and press Enter" tags={s.excludedDomains}
+        label="Never ask these email domains" fullWidth placeholder="Type a domain and press Enter" tags={s.excludedDomains}
         error={!!domainError} helperText={domainError ?? 'Contacts with these email domains are never asked.'}
         onTagsChange={(next) => {
           const bad = next.find((t) => !isDomain(t))
@@ -281,169 +210,159 @@ function WhoCard({ s, set, readOnly }: { s: NpsSettings; set: Set; readOnly: boo
 
 function WhenCard({ s, set, readOnly }: { s: NpsSettings; set: Set; readOnly: boolean }) {
   return (
-    <Card title="When and how often">
-      <SelectField label="Ask each contact once every" helper="Counted across all enabled channels." text={`${s.period} days`} readOnly={readOnly} width={320}
-        menu={(close) => <Dropdown variant="radio" value={String(s.period)} options={PERIODS.map((d) => ({ value: String(d), label: `${d} days` }))} onChange={(v) => { set('period', Number(Array.isArray(v) ? v[0] : v)); close() }} />} />
-      <SelectField label="Wait after a conversation closes" helper="Skips contacts with an open or recent conversation." text={`${s.waitDays} days`} readOnly={readOnly} width={320}
+    <Card title="When and how often" subtitle="Set how often a contact can be asked and how long to wait after a support conversation.">
+      <PeriodField s={s} set={set} readOnly={readOnly} />
+      <SelectField label="Wait after a conversation closes" tip="Keeps NPS from landing right after CSAT." text={`${s.waitDays} days`} readOnly={readOnly} width={320}
         menu={(close) => <Dropdown variant="radio" value={String(s.waitDays)} options={WAITS.map((d) => ({ value: String(d), label: `${d} days` }))} onChange={(v) => { set('waitDays', Number(Array.isArray(v) ? v[0] : v)); close() }} />} />
     </Card>
   )
 }
 
-/** A read-only Input that opens a Dropdown under it; the whole field is clickable. */
-function SelectField({ label, hideLabel, helper, text, menu, readOnly, width }: { label: string; hideLabel?: boolean; helper?: string; text: string; menu: (close: () => void) => ReactNode; readOnly?: boolean; width: number }) {
+/**
+ * Prototype control: which channels this account has connected. Only those are listed in Channels and previewed,
+ * and NPS goes out only on them. At least one stays selected.
+ */
+function ConnectedPicker() {
+  const { connected, setConnected } = useNps()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLSpanElement>(null)
+  const text = connected.length === CHANNELS.length ? 'All channels' : CHANNELS.filter((c) => connected.includes(c.value)).map((c) => c.label).join(', ')
+  return (
+    <span ref={ref} className="na-picker">
+      <Button
+        variant="secondary" size="sm" aria-haspopup="listbox" aria-expanded={open}
+        iconLeft={<Icon name="settings" size={16} />} iconRight={<Icon name={open ? 'chevrontop' : 'chevrondown'} size={16} />}
+        onClick={() => setOpen((o) => !o)}
+      >Connected: {text}</Button>
+      <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref} placement="bottom-end">
+        <Dropdown
+          variant="checkbox" value={connected}
+          options={CHANNELS.map((c) => ({ value: c.value, label: c.label, disabled: connected.length === 1 && connected[0] === c.value }))}
+          onChange={(v) => { const next = (Array.isArray(v) ? v : [v]) as Channel[]; if (next.length) setConnected(CHANNELS.map((c) => c.value).filter((c) => next.includes(c))) }}
+        />
+      </Popover>
+    </span>
+  )
+}
+
+/** How often a contact is asked: 30, 60, 90 or 180 days, or a custom number of days (1 to 365). An empty or invalid custom value blocks Save. */
+function PeriodField({ s, set, readOnly }: { s: NpsSettings; set: Set; readOnly: boolean }) {
+  const preset = (PERIODS as readonly number[]).includes(s.period)
+  const [custom, setCustom] = useState(!preset)
+  const [draft, setDraft] = useState(preset ? '' : String(s.period || ''))
+  // Discard puts back a preset: leave custom mode.
+  useEffect(() => { if ((PERIODS as readonly number[]).includes(s.period) && custom && s.period !== 0) { setCustom(false); setDraft('') } }, [s.period]) // eslint-disable-line react-hooks/exhaustive-deps
+  const valid = periodValid(s.period)
+  return (
+    <SelectField
+      label="Ask each contact once every" text={custom ? 'Custom period' : `${s.period} days`} readOnly={readOnly} width={320}
+      tip="Counted across all channels."
+      menu={(close) => (
+        <Dropdown variant="radio" value={custom ? 'custom' : String(s.period)}
+          options={[...PERIODS.map((d) => ({ value: String(d), label: `${d} days` })), { value: 'custom', label: 'Custom period' }]}
+          onChange={(v) => {
+            const value = Array.isArray(v) ? v[0] : v
+            if (value === 'custom') { setCustom(true); setDraft(''); set('period', 0) } else { setCustom(false); setDraft(''); set('period', Number(value)) }
+            close()
+          }}
+        />
+      )}
+    >
+      {custom && (
+        <div className="na-select__custom">
+          <Input
+            aria-label="Number of days" inputMode="numeric" placeholder="Enter the number of days" suffix="days" autoFocus fullWidth disabled={readOnly}
+            value={draft} error={draft !== '' && !valid} helperText={draft !== '' && !valid ? 'Enter a whole number from 1 to 365.' : undefined}
+            onChange={(e) => { const v = e.target.value.replace(/[^\d]/g, ''); setDraft(v); set('period', v ? Number(v) : 0) }}
+          />
+        </div>
+      )}
+    </SelectField>
+  )
+}
+
+/** The survey page opened from email and SMS links: the admin's logo, no Hiver branding. */
+function SurveyPageCard({ s, set, readOnly, onPreview }: { s: NpsSettings; set: Set; readOnly: boolean; onPreview: () => void }) {
+  const file = useRef<HTMLInputElement>(null)
+  return (
+    <Card title="Survey page" subtitle="Opens from the links in email and SMS. It shows your logo and no Hiver branding.">
+      <div className="na-logo">
+        <div className="na-logo__box">{s.logo ? <img src={s.logo} alt="Your logo" /> : <span className="na-hint">No logo</span>}</div>
+        <div className="na-logo__actions">
+          <div className="na-logo__buttons">
+            <Button variant="secondary" size="sm" iconLeft={<Icon name="fileimage" size={16} />} disabled={readOnly} onClick={() => file.current?.click()}>{s.logo ? 'Replace logo' : 'Upload logo'}</Button>
+            {s.logo && <Button variant="ghost" size="sm" disabled={readOnly} onClick={() => set('logo', null)}>Remove</Button>}
+            <Button variant="ghost" size="sm" onClick={onPreview}>Preview page</Button>
+          </div>
+          <span className="na-hint">PNG or SVG, at least 240 px wide. Without a logo, the page shows your company name.</span>
+        </div>
+        <input ref={file} type="file" accept="image/png,image/svg+xml,image/jpeg" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) set('logo', URL.createObjectURL(f)); e.target.value = '' }} />
+      </div>
+    </Card>
+  )
+}
+
+/** A read-only Input that opens a Dropdown right under the field; the whole field is clickable. The helper sits below, outside the anchor. */
+function SelectField({ label, hideLabel, helper, tip, text, menu, readOnly, width, children }: { label: string; hideLabel?: boolean; helper?: string; tip?: string; text: string; menu: (close: () => void) => ReactNode; readOnly?: boolean; width: number; children?: ReactNode }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   return (
     <div className="na-select" style={{ width }}>
       <div ref={ref} onClick={(e) => { if (!readOnly && (e.target as HTMLElement).closest('.hot-field__box')) setOpen((o) => !o) }}>
         <Input
-          label={hideLabel ? undefined : label} aria-label={hideLabel ? label : undefined} value={text} readOnly fullWidth helperText={helper}
+          label={hideLabel ? undefined : tip ? <span className="na-tiplabel">{label}<Tooltip content={tip} portal><span className="na-tip" tabIndex={0} aria-label={tip}><Icon name="info" size={14} /></span></Tooltip></span> : label} aria-label={hideLabel ? label : undefined} value={text} readOnly fullWidth
           suffix={<Icon name={open ? 'chevrontop' : 'chevrondown'} size={16} />} aria-haspopup="listbox" aria-expanded={open}
           onKeyDown={(e) => { if (!readOnly && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown')) { e.preventDefault(); setOpen(true) } }}
         />
       </div>
       <Popover open={open} onClose={() => setOpen(false)} anchorRef={ref} matchAnchorWidth>{menu(() => setOpen(false))}</Popover>
+      {children}
+      {helper && <p className="na-select__help">{helper}</p>}
     </div>
   )
 }
 
-/** The sticky preview: channel selector (scalable to 6+ channels) + optional Survey page sub-view. */
-function Preview({ s, channel, onChannelChange, view, onViewChange }: {
-  s: NpsSettings
-  channel: Channel
-  onChannelChange: (c: Channel) => void
-  view: 'message' | 'page'
-  onViewChange: (v: 'message' | 'page') => void
-}) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const menuRef = useRef<HTMLSpanElement>(null)
+const HINTS: Record<PreviewTab, string> = {
+  email: 'Click a number to open the survey page with that score saved.',
+  chat: 'Shown on the customer’s next visit, above the chat launcher.',
+  slack: 'Pick a number: the score is saved in Slack and the follow-up is asked in the thread.',
+  whatsapp: 'Tap “Pick a score” to open the list.',
+  sms: 'Click the link to open the survey page with no score picked.',
+  page: 'Opened from an email score link or an SMS link. After 7 days the link shows “This survey has closed.”',
+}
+
+/** The sticky preview: a tab per channel plus the survey page. */
+function Preview({ s, tab, onTab, connected, hasPage }: { s: NpsSettings; tab: PreviewTab; onTab: (t: PreviewTab) => void; connected: Channel[]; hasPage: boolean }) {
   const [pageState, setPageState] = useState<PageState>('answering')
   const [pageScore, setPageScore] = useState<number | null>(8)
-
-  const current = CHANNELS.find((c) => c.value === channel)!
-  const channelEnabled = s.channels.includes(channel)
-  const hasSurveyPage = channel === 'email' || channel === 'slack'
-  const showPage = hasSurveyPage && view === 'page'
-  const stageKind = showPage ? 'page' : channel
-
+  const openPage = (score: number | null) => { setPageScore(score); setPageState('answering'); onTab('page') }
   return (
     <aside className="na-preview" aria-label="Preview">
       <div className="na-preview__head">
-        <span className="na-preview__title">
-          <span className="na-label">Preview</span>
-          {!channelEnabled && <Tag color="default">Off</Tag>}
-        </span>
-        <span ref={menuRef}>
-          <Button
-            variant="secondary" size="sm"
-            aria-haspopup="listbox" aria-expanded={menuOpen} aria-label={`Preview channel: ${current.label}`}
-            iconLeft={<Icon name={current.icon} size={16} />}
-            iconRight={<Icon name={menuOpen ? 'chevrontop' : 'chevrondown'} size={16} />}
-            onClick={() => setMenuOpen((o) => !o)}
-          >{current.label}</Button>
-          <Popover open={menuOpen} onClose={() => setMenuOpen(false)} anchorRef={menuRef} placement="bottom-end">
-            <Dropdown
-              variant="radio" value={channel}
-              options={CHANNELS.map((c) => ({ value: c.value, label: c.label, description: s.channels.includes(c.value) ? 'Enabled' : 'Off' }))}
-              onChange={(v) => { onChannelChange((Array.isArray(v) ? v[0] : v) as Channel); setMenuOpen(false) }}
-            />
-          </Popover>
-        </span>
-      </div>
-
-      {hasSurveyPage && (
-        <div className="na-preview__bar">
+        <span className="na-label">Preview</span>
+        {tab === 'page' && (
           <Tabs
-            variant="filled"
-            tabs={[{ value: 'message', label: channel === 'email' ? 'Email' : 'Slack message' }, { value: 'page', label: 'Survey page' }]}
-            value={view} onChange={(v) => onViewChange(v as 'message' | 'page')} aria-label="Preview step"
+            tabs={[{ value: 'answering', label: 'Answering' }, { value: 'thanks', label: 'Thank-you' }, { value: 'expired', label: 'Expired' }]}
+            value={pageState} onChange={(v) => setPageState(v as PageState)} aria-label="Survey page state"
           />
-          {showPage && (
-            <Tabs
-              tabs={[{ value: 'answering', label: 'Answering' }, { value: 'thanks', label: 'Thank-you' }, { value: 'expired', label: 'Expired' }]}
-              value={pageState} onChange={(v) => setPageState(v as PageState)} aria-label="Survey page state"
-            />
-          )}
-        </div>
-      )}
-
-      <div className={`na-preview__stage na-preview__stage--${stageKind}`}>
-        {stageKind === 'chat' && <ChatCard key={`${s.askComment}`} s={s} />}
-        {stageKind === 'email' && <EmailSurvey s={s} onPick={(n) => { setPageScore(n); setPageState('answering'); onViewChange('page') }} />}
-        {stageKind === 'slack' && <SlackSurvey s={s} onPick={(n) => { setPageScore(n); setPageState('answering'); onViewChange('page') }} />}
-        {stageKind === 'page' && <SurveyPage key={`${channel}-${pageScore}-${pageState}`} s={s} channel={channel} state={pageState} initialScore={pageScore} onDone={() => setPageState('thanks')} />}
+        )}
       </div>
-
-      {(stageKind === 'email' || stageKind === 'slack') && <p className="na-hint">Click a number to open the survey page with that score saved.</p>}
+      <div className="na-preview__bar">
+        <Tabs
+          variant="filled"
+          tabs={[...CHANNELS.filter((c) => connected.includes(c.value)).map((c) => ({ value: c.value, label: c.label })), ...(hasPage ? [{ value: 'page', label: 'Survey page' }] : [])]}
+          value={tab} onChange={(v) => onTab(v as PreviewTab)} aria-label="Preview channel"
+        />
+      </div>
+      <div className={`na-preview__stage na-preview__stage--${tab}`}>
+        {tab === 'chat' && <ChatCard key={`${s.askComment}`} s={s} />}
+        {tab === 'email' && <EmailSurvey s={s} onPick={(n) => openPage(n)} />}
+        {tab === 'slack' && <SlackSurvey key={`${s.askComment}`} s={s} />}
+        {tab === 'whatsapp' && <WhatsAppSurvey key={`${s.askComment}`} s={s} />}
+        {tab === 'sms' && <SmsSurvey s={s} onOpen={() => openPage(null)} />}
+        {tab === 'page' && <SurveyPage key={`${pageScore}-${pageState}`} s={s} state={pageState} initialScore={pageScore} onDone={() => setPageState('thanks')} />}
+      </div>
+      <p className="na-hint">{HINTS[tab]}</p>
     </aside>
-  )
-}
-
-/** Interactive modal preview opened by "Preview survey", using the current draft settings. */
-function PreviewSurveyModal({ s, channel: initialChannel, onClose }: { s: NpsSettings; channel: Channel; onClose: () => void }) {
-  const [channel, setChannel] = useState<Channel>(initialChannel)
-  const [step, setStep] = useState<'message' | 'page'>('message')
-  const [pageScore, setPageScore] = useState<number | null>(null)
-  const [pageState, setPageState] = useState<PageState>('answering')
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  const showPage = (channel === 'email' || channel === 'slack') && step === 'page'
-
-  return (
-    <div className="na-modal" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="na-modal__box" role="dialog" aria-modal="true" aria-label="Preview survey">
-        <header className="na-modal__bar">
-          <div className="na-modal__left">
-            <h2 className="na-modal__title">Preview survey</h2>
-            <Tabs
-              variant="filled"
-              tabs={CHANNELS.map((c) => ({ value: c.value, label: c.label }))}
-              value={channel}
-              onChange={(v) => { setChannel(v as Channel); setStep('message'); setPageState('answering') }}
-              aria-label="Preview channel"
-            />
-          </div>
-          <div className="na-modal__controls">
-            {showPage && (
-              <Button variant="secondary" size="sm" iconLeft={<Icon name="arrowback" size={14} />} onClick={() => setStep('message')}>
-                Back to {channel === 'email' ? 'email' : 'Slack'}
-              </Button>
-            )}
-            <Button iconOnly variant="ghost" size="sm" aria-label="Close preview" onClick={onClose}>
-              <Icon name="close" size={16} />
-            </Button>
-          </div>
-        </header>
-        <div className={`na-modal__stage na-modal__stage--${showPage ? 'page' : channel}`}>
-          {channel === 'chat' && <ChatCard key={`modal-chat-${s.askComment}`} s={s} name="John" />}
-          {channel === 'email' && !showPage && (
-            <div className="na-modal__card">
-              <EmailSurvey s={s} name="John" to="john.cole@northwind.io" onPick={(n) => { setPageScore(n); setPageState('answering'); setStep('page') }} />
-            </div>
-          )}
-          {channel === 'slack' && !showPage && (
-            <div className="na-modal__card">
-              <SlackSurvey s={s} handle="john" onPick={(n) => { setPageScore(n); setPageState('answering'); setStep('page') }} />
-            </div>
-          )}
-          {showPage && (
-            <SurveyPage
-              key={`modal-page-${channel}-${pageScore}-${pageState}`}
-              s={s}
-              channel={channel}
-              state={pageState}
-              initialScore={pageScore}
-              onDone={() => setPageState('thanks')}
-            />
-          )}
-        </div>
-      </div>
-    </div>
   )
 }

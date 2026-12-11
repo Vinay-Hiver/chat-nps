@@ -13,7 +13,8 @@ const DAY = 86_400_000
 
 export type Account = { id: string; name: string; domain: string; owner: string; country: string; closeDate?: string; mrr?: string; csRep?: string; atRisk?: boolean }
 export type Contact = { id: string; name: string; email: string; accountId: string | null; phone?: string; country?: string }
-export type NpsResponse = { id: string; contactId: string; score: number; comment?: string; date: string; inbox: 'chat-support' | 'website-chat'; topic: string; reply: string }
+export type NpsChannel = 'email' | 'chat' | 'slack' | 'whatsapp' | 'sms'
+export type NpsResponse = { id: string; contactId: string; score: number; comment?: string; date: string; inbox: 'chat-support' | 'website-chat'; channel?: NpsChannel; topic: string; reply: string }
 
 export const ACCOUNTS: Account[] = [
   { id: 'rivermill', name: 'Rivermill Plastics', domain: 'rivermill.com', owner: 'Meera Iyer', country: 'USA', closeDate: '10-12-2026', mrr: '$1,100', csRep: 'Meera Iyer', atRisk: true },
@@ -45,23 +46,23 @@ export const CONTACTS: Contact[] = [
 const d = (daysAgo: number) => new Date(TODAY.getTime() - daysAgo * DAY).toISOString()
 
 export const RESPONSES: NpsResponse[] = [
-  { id: 'r1', contactId: 'priya', score: 3, date: d(2), inbox: 'chat-support', comment: 'The fix was quick, but this meter has failed three times this month.', topic: 'Hi, meter 4 is showing zero output again. Can you check?', reply: 'I’ve reset the sensor and readings are back. I’ll flag the repeat failures to the hardware team.' },
-  { id: 'r2', contactId: 'priya', score: 7, date: d(130), inbox: 'chat-support', comment: 'Good overall, setup took a while.', topic: 'Hey! How do I add a new line to the dashboard?', reply: 'Go to Lines › Add line, then pick the machine. I’ve added Line 6 for you.' },
-  { id: 'r3', contactId: 'tom', score: 6, date: d(9), inbox: 'website-chat', comment: 'Reports are slow to load for our shift leads.', topic: 'Hi, the shift report takes almost a minute to open for us', reply: 'We’ve cached the report for your plant. It should open in a few seconds now.' },
-  { id: 'r4', contactId: 'ana', score: 9, date: d(20), inbox: 'chat-support', comment: 'Love the downtime alerts.', topic: 'Hello, can alerts go to our Slack channel?', reply: 'Yes. I’ve connected #plant-alerts, you’ll see the next downtime alert there.' },
-  { id: 'r5', contactId: 'sam', score: 10, date: d(4), inbox: 'chat-support', comment: 'Best support team we work with.', topic: 'Hi, can I get an export of last week’s OEE?', reply: 'Here’s the CSV for Nov 3–9. You can also schedule it weekly from Reports.' },
-  { id: 'r6', contactId: 'lena', score: 9, date: d(15), inbox: 'website-chat', topic: 'Hey, we need to add two new operators to our account', reply: 'Both are invited. They’ll get an email to set a password.' },
-  { id: 'r7', contactId: 'raj', score: 8, date: d(27), inbox: 'chat-support', comment: 'Works well, would like a mobile app.', topic: 'Hi there, is there a mobile app?', reply: 'Not yet, but the dashboard works in mobile browsers. I’ve shared your request with product.' },
-  { id: 'r8', contactId: 'mia', score: 9, date: d(41), inbox: 'chat-support', topic: 'Hi, how do I change the plant timezone?', reply: 'Done, the plant now uses Central Time and reports have been rebuilt.' },
-  { id: 'r9', contactId: 'sam', score: 9, date: d(160), inbox: 'chat-support', topic: 'Hello, we need to change our billing contact', reply: 'Updated, invoices now go to finance@northgatefoods.com.' },
-  { id: 'r10', contactId: 'owen', score: 7, date: d(12), inbox: 'website-chat', comment: 'Fine, but the sensor install guide is confusing.', topic: 'Hi, I have a question about the sensor install guide', reply: 'The clamp goes on the motor feed, not the main. I’ve sent a diagram.' },
-  { id: 'r11', contactId: 'zara', score: 10, date: d(33), inbox: 'website-chat', comment: 'Paid for itself in a month.', topic: 'Hey, quick one: how is OEE calculated?', reply: 'Availability × performance × quality. Here’s the article with examples.' },
-  { id: 'r12', contactId: 'ivan', score: 2, date: d(6), inbox: 'chat-support', comment: 'Data gaps every night, third ticket about it.', topic: 'Hi, we’re missing data between 1 and 3 AM last night', reply: 'The gateway reboots overnight. I’ve changed its schedule and opened an engineering ticket.' },
-  { id: 'r13', contactId: 'hannah', score: 5, date: d(18), inbox: 'chat-support', comment: 'Too many false downtime alerts.', topic: 'Hello, alerts keep firing during our planned breaks', reply: 'I’ve added your break schedule so planned stops won’t alert.' },
-  { id: 'r14', contactId: 'leo', score: 9, date: d(24), inbox: 'website-chat', topic: 'Hi! We’re adding a second plant. What do we need to do?', reply: 'The Dayton plant is set up. Gateways ship tomorrow.' },
-  { id: 'r15', contactId: 'kim', score: 4, date: d(37), inbox: 'chat-support', comment: 'Hard to get the numbers our auditors need.', topic: 'Hi, our auditors need the export in a different format', reply: 'I’ve built a custom export with the fields your auditors listed.' },
-  { id: 'r16', contactId: 'ivan', score: 6, date: d(70), inbox: 'chat-support', topic: 'Hi, our gateway has been offline since this morning', reply: 'Power-cycled remotely, it’s back online.' },
-  { id: 'r17', contactId: 'chris', score: 8, date: d(10), inbox: 'website-chat', topic: 'Hello, what would pricing look like for 3 machines?', reply: 'Here’s the starter plan quote for 3 machines.' },
+  { id: 'r1', contactId: 'priya', score: 3, date: d(2), inbox: 'chat-support', channel: 'email', comment: 'The fix was quick, but this meter has failed three times this month.', topic: 'Hi, meter 4 is showing zero output again. Can you check?', reply: 'I’ve reset the sensor and readings are back. I’ll flag the repeat failures to the hardware team.' },
+  { id: 'r2', contactId: 'priya', score: 7, date: d(130), inbox: 'chat-support', channel: 'chat', comment: 'Good overall, setup took a while.', topic: 'Hey! How do I add a new line to the dashboard?', reply: 'Go to Lines › Add line, then pick the machine. I’ve added Line 6 for you.' },
+  { id: 'r3', contactId: 'tom', score: 6, date: d(9), inbox: 'website-chat', channel: 'chat', comment: 'Reports are slow to load for our shift leads.', topic: 'Hi, the shift report takes almost a minute to open for us', reply: 'We’ve cached the report for your plant. It should open in a few seconds now.' },
+  { id: 'r4', contactId: 'ana', score: 9, date: d(20), inbox: 'chat-support', channel: 'slack', comment: 'Love the downtime alerts.', topic: 'Hello, can alerts go to our Slack channel?', reply: 'Yes. I’ve connected #plant-alerts, you’ll see the next downtime alert there.' },
+  { id: 'r5', contactId: 'sam', score: 10, date: d(4), inbox: 'chat-support', channel: 'email', comment: 'Best support team we work with.', topic: 'Hi, can I get an export of last week’s OEE?', reply: 'Here’s the CSV for Nov 3–9. You can also schedule it weekly from Reports.' },
+  { id: 'r6', contactId: 'lena', score: 9, date: d(15), inbox: 'website-chat', channel: 'slack', topic: 'Hey, we need to add two new operators to our account', reply: 'Both are invited. They’ll get an email to set a password.' },
+  { id: 'r7', contactId: 'raj', score: 8, date: d(27), inbox: 'chat-support', channel: 'email', comment: 'Works well, would like a mobile app.', topic: 'Hi there, is there a mobile app?', reply: 'Not yet, but the dashboard works in mobile browsers. I’ve shared your request with product.' },
+  { id: 'r8', contactId: 'mia', score: 9, date: d(41), inbox: 'chat-support', channel: 'chat', topic: 'Hi, how do I change the plant timezone?', reply: 'Done, the plant now uses Central Time and reports have been rebuilt.' },
+  { id: 'r9', contactId: 'sam', score: 9, date: d(160), inbox: 'chat-support', channel: 'email', topic: 'Hello, we need to change our billing contact', reply: 'Updated, invoices now go to finance@northgatefoods.com.' },
+  { id: 'r10', contactId: 'owen', score: 7, date: d(12), inbox: 'website-chat', channel: 'whatsapp', comment: 'Fine, but the sensor install guide is confusing.', topic: 'Hi, I have a question about the sensor install guide', reply: 'The clamp goes on the motor feed, not the main. I’ve sent a diagram.' },
+  { id: 'r11', contactId: 'zara', score: 10, date: d(33), inbox: 'website-chat', channel: 'email', comment: 'Paid for itself in a month.', topic: 'Hey, quick one: how is OEE calculated?', reply: 'Availability × performance × quality. Here’s the article with examples.' },
+  { id: 'r12', contactId: 'ivan', score: 2, date: d(6), inbox: 'chat-support', channel: 'email', comment: 'Data gaps every night, third ticket about it.', topic: 'Hi, we’re missing data between 1 and 3 AM last night', reply: 'The gateway reboots overnight. I’ve changed its schedule and opened an engineering ticket.' },
+  { id: 'r13', contactId: 'hannah', score: 5, date: d(18), inbox: 'chat-support', channel: 'slack', comment: 'Too many false downtime alerts.', topic: 'Hello, alerts keep firing during our planned breaks', reply: 'I’ve added your break schedule so planned stops won’t alert.' },
+  { id: 'r14', contactId: 'leo', score: 9, date: d(24), inbox: 'website-chat', channel: 'chat', topic: 'Hi! We’re adding a second plant. What do we need to do?', reply: 'The Dayton plant is set up. Gateways ship tomorrow.' },
+  { id: 'r15', contactId: 'kim', score: 4, date: d(37), inbox: 'chat-support', channel: 'email', comment: 'Hard to get the numbers our auditors need.', topic: 'Hi, our auditors need the export in a different format', reply: 'I’ve built a custom export with the fields your auditors listed.' },
+  { id: 'r16', contactId: 'ivan', score: 6, date: d(70), inbox: 'chat-support', channel: 'chat', topic: 'Hi, our gateway has been offline since this morning', reply: 'Power-cycled remotely, it’s back online.' },
+  { id: 'r17', contactId: 'chris', score: 8, date: d(10), inbox: 'website-chat', channel: 'sms', topic: 'Hello, what would pricing look like for 3 machines?', reply: 'Here’s the starter plan quote for 3 machines.' },
   { id: 'r18', contactId: 'eli', score: 10, date: d(48), inbox: 'website-chat', comment: 'Fast and friendly.', topic: 'Hi, could we get a demo for our team?', reply: 'Booked for Thursday at 10 AM, invite sent.' },
   { id: 'r19', contactId: 'tom', score: 8, date: d(62), inbox: 'website-chat', topic: 'Hi, I can’t log in. Can you reset my password?', reply: 'Reset link sent, it’s valid for an hour.' },
   { id: 'r20', contactId: 'lena', score: 10, date: d(55), inbox: 'website-chat', comment: 'Great onboarding.', topic: 'Hey, do you offer training for new shift leads?', reply: 'Booked a 30-minute session for Monday.' },
@@ -75,6 +76,12 @@ export const contactsOf = (accountId: string) => CONTACTS.filter((c) => c.accoun
 export const contactById = (id: string) => CONTACTS.find((c) => c.id === id)
 export const accountById = (id: string | null | undefined) => (id ? ACCOUNTS.find((a) => a.id === id) : undefined)
 export const conversationIdFor = (r: NpsResponse) => `nps-${r.id}`
+/**
+ * Relationship NPS is sent days after a conversation closes, so the answer is about the customer's relationship, not
+ * that conversation. The sample conversation closed this many days before the answer; the score is never shown on it.
+ */
+export const WAIT_DAYS = 7
+export const conversationDate = (r: NpsResponse) => new Date(new Date(r.date).getTime() - WAIT_DAYS * DAY).toISOString()
 export const responseByConversation = (conversationId: string) => RESPONSES.find((r) => conversationIdFor(r) === conversationId)
 
 /* ---------- Periods ---------- */
@@ -120,7 +127,8 @@ export function accountNps(accountId: string | null, p: Period, inbox = 'all') {
   return { nps: npsOf(scores), split: splitOf(scores), latest: [...latest].sort((a, b) => a.score - b.score) }
 }
 
-export const latestForContact = (contactId: string, p: Period = CUSTOMERS_PERIOD) => latestByContact(p).find((r) => r.contactId === contactId)
+/** A contact's latest answer, however old (spec §7). Only account NPS is limited to the last 12 months. */
+export const latestForContact = (contactId: string) => historyForContact(contactId)[0]
 export const historyForContact = (contactId: string) => RESPONSES.filter((r) => r.contactId === contactId).sort((a, b) => b.date.localeCompare(a.date))
 
 /** Fewer answering contacts than this shows the "based on few answers" note (spec §7). */

@@ -10,7 +10,7 @@ import type { PageState } from './Surveys'
 import './PrototypeControls.css'
 
 export function PrototypeControls() {
-  const { contacts, today, log, results, runCheck, moveTime, closeConversation, reset, openScreen, saved } = useNps()
+  const { connected, contacts, today, log, results, runCheck, moveTime, closeConversation, reset, openScreen, saved } = useNps()
   const [open, setOpen] = useState(false)
   const [closeFor, setCloseFor] = useState('meera')
   const [closeOn, setCloseOn] = useState<Channel>('email')
@@ -42,7 +42,7 @@ export function PrototypeControls() {
             <div className="pc__list">
               {contacts.map((c) => {
                 const row = results?.find((r) => r.contactId === c.id)
-                const status = row?.status ?? check(saved, c, today)
+                const status = row?.status ?? check(saved, c, today, connected)
                 return (
                   <div key={c.id} className={`pc__contact pc__contact--${status.kind}`}>
                     <span><b>{c.name}</b>{c.handle && <span className="pc__muted"> · {c.handle}</span>}</span>
@@ -121,7 +121,7 @@ function ScreenViewer() {
         <div className={`pc-viewer__device pc-viewer__device--${width} pc-viewer__device--${screen.kind}`}>
           {screen.kind === 'chat' && <ChatCard s={saved} name={first} onShown={() => { if (send) markShown(send) }} onScore={(n) => record(n)} onComment={(n, c) => record(n, c)} />}
           {screen.kind === 'email' && <div className="pc-viewer__mail"><EmailSurvey s={saved} name={first} to={contact?.email} onPick={(n) => { record(n); setPageState('answering'); openScreen({ kind: 'page', send, score: n }) }} /></div>}
-          {screen.kind === 'page' && <SurveyPage key={`${screen.score}-${pageState}`} s={saved} channel={send?.channel} state={pageState} initialScore={screen.score ?? null} onScore={(n) => record(n)} onComment={(n, c) => record(n, c)} onDone={() => setPageState('thanks')} />}
+          {screen.kind === 'page' && <SurveyPage key={`${screen.score}-${pageState}`} s={saved} state={pageState} initialScore={screen.score ?? null} onScore={(n) => record(n)} onComment={(n, c) => record(n, c)} onDone={() => setPageState('thanks')} />}
         </div>
       </div>
     </div>

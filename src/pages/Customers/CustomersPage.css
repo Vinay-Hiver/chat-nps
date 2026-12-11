@@ -82,6 +82,7 @@
 .cust-activity__dot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 9999px; background: var(--slateBorderDark); }
 .cust-activity__text { display: flex; flex-direction: column; gap: 4px; font: var(--fontWeightRegular) 14px/20px var(--fontFamily); color: var(--slateTextBody); }
 .cust-activity__text > span:first-child { display: inline-flex; align-items: center; gap: 8px; }
+.cust-activity__quote { color: var(--slateTextHeading); }
 
 /* Wide lists scroll sideways on narrow screens instead of squeezing every column. */
 .cust-card .hot-table-wrap { overflow-x: auto; }

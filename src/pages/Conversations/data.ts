@@ -13,8 +13,6 @@ export const SLACK_INBOX = { id: 'slack-escalations', name: 'Customer Escalation
 /** `event` is a line across the thread, such as "John Cole has joined the conversation". */
 export type ChatMessage =
   | { kind: 'incoming' | 'agent-text' | 'event'; text: string; time: string; sender?: string }
-  /** The visitor's NPS answer, shown in the conversation's activity (NPS spec §7). */
-  | { kind: 'nps'; score: number; comment?: string; time: string }
 
 export type ChatConversation = {
   id: string
