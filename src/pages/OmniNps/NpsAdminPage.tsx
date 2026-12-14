@@ -13,7 +13,7 @@ import { Tabs } from '../../components/Tabs'
 import { Tag } from '../../components/Tag'
 import { Tooltip, TooltipBubble } from '../../components/Tooltip'
 import { Icon } from '../../icons/Icon'
-import { ACTIVITY_MONTHS, CHANNELS, CHAT_FALLBACK_DAYS, INBOXES, PERIODS, SUBJECT, WAITS, WHATSAPP_TEMPLATES, channelLabel, estimate, isDomain, useNps } from './store'
+import { ACTIVITY_MONTHS, CHANNELS, CHAT_FALLBACK_DAYS, INBOXES, PERIODS, SUBJECT, WAITS, WHATSAPP_TEMPLATES, channelLabel, isDomain, useNps } from './store'
 import type { Channel, NpsSettings } from './store'
 import { ChatCard, EmailSurvey, SlackSurvey, SmsSurvey, SurveyPage, WhatsAppSurvey } from './Surveys'
 import type { PageState } from './Surveys'
@@ -25,15 +25,15 @@ const periodValid = (n: number) => Number.isInteger(n) && n >= 1 && n <= 365
 
 /** How each channel carries NPS, shown in the Channels card. */
 const CHANNEL_HOW: Record<Channel, string> = {
-  email: 'A survey email sent to the customer’s last-used inbox.',
-  chat: `Shown on their next visit, or emailed after ${CHAT_FALLBACK_DAYS} days.`,
-  slack: 'Customers rate their experience using 0–10 buttons in Slack.',
-  whatsapp: 'Sent using an approved template with a 0–10 rating scale.',
-  sms: 'A text message with a link to the survey.',
+  email: 'When their latest conversation was by email. Sent from the inbox they last wrote to.',
+  chat: `When their latest conversation was in chat. Shown on their next visit, or emailed after ${CHAT_FALLBACK_DAYS} days.`,
+  slack: 'When their latest conversation was in Slack. Customers rate their experience using 0–10 buttons.',
+  whatsapp: 'When their latest conversation was on WhatsApp. Sent using an approved template with a 0–10 rating scale.',
+  sms: 'When their latest conversation was by text. A text message with a link to the survey.',
 }
 
 export function NpsAdminPage() {
-  const { saved, save, setEnabled, contacts, today, connected } = useNps()
+  const { saved, save, setEnabled, connected } = useNps()
   const [draft, setDraft] = useState<NpsSettings>(saved)
   const [toast, setToast] = useState<string | null>(null)
   const [preview, setPreview] = useState<PreviewTab>('email')
@@ -46,7 +46,7 @@ export function NpsAdminPage() {
 
   const set: Set = (k, v) => setDraft((d) => ({ ...d, [k]: v }))
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
-  const invalid = !draft.question.trim() || !periodValid(draft.period)
+  const invalid = !draft.question.trim() || !draft.lowLabel.trim() || !draft.highLabel.trim() || !periodValid(draft.period)
   const on = saved.enabled
 
   return (
@@ -73,10 +73,6 @@ export function NpsAdminPage() {
               <WhenCard s={draft} set={set} readOnly={!on} />
               {hasPage && <SurveyPageCard s={draft} set={set} readOnly={!on} onPreview={() => setPreview('page')} />}
             </fieldset>
-            <div className="na-foot">
-              <p className="na-estimate"><Icon name="team" size={16} />About {estimate(draft, contacts, today, connected)} contacts will be asked in the next 30 days</p>
-              <Button variant="secondary" size="sm" disabled={!on || invalid} onClick={() => setToast('Test survey sent to you')}>Send a test to me</Button>
-            </div>
           </div>
           <Preview s={draft} tab={tab} onTab={setPreview} connected={connected} hasPage={hasPage} />
         </div>
@@ -92,15 +88,42 @@ export function NpsAdminPage() {
   )
 }
 
-function Card({ title, subtitle, children, note, flush }: { title: string; subtitle?: ReactNode; children: ReactNode; note?: ReactNode; flush?: boolean }) {
+/** A card that folds from its header. */
+function Card({ title, subtitle, intro, children, note, flush }: { title: string; subtitle?: ReactNode; intro?: ReactNode; children: ReactNode; note?: ReactNode; flush?: boolean }) {
+  const [open, setOpen] = useState(true)
+  // Content is clipped only while the card opens or closes, so menus inside an open card can overflow it.
+  const [moving, setMoving] = useState(false)
+  const timer = useRef<number>(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const toggle = () => {
+    setMoving(true)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setMoving(false), 260)
+    setOpen((o) => !o)
+  }
+  // A div rather than a button: the whole form sits in a fieldset that is disabled while NPS is off, and cards should still fold then.
   return (
-    <section className="na-card" aria-label={title}>
-      <div className="na-card__head">
-        <h2 className="na-card__title">{title}</h2>
-        {subtitle && <p className="na-card__sub">{subtitle}</p>}
+    <section className={`na-card${open ? '' : ' na-card--closed'}`} aria-label={title}>
+      <div
+        className="na-card__head" role="button" tabIndex={0} aria-expanded={open}
+        onClick={toggle}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle() } }}
+      >
+        <div className="na-card__headtext">
+          <h2 className="na-card__title">{title}</h2>
+          {subtitle && <p className="na-card__sub">{subtitle}</p>}
+        </div>
+        <span className="na-card__chev" aria-hidden><Icon name="chevrondown" size={16} /></span>
       </div>
-      <div className={flush ? 'na-card__flush' : 'na-card__body'}>{children}</div>
-      {note && <p className="na-card__note"><Icon name="info" size={14} />{note}</p>}
+      <div className={`na-card__reveal${open ? ' na-card__reveal--open' : ''}${moving ? ' na-card__reveal--moving' : ''}`} inert={!open}>
+        <div className="na-card__clip">
+          <div className={flush ? 'na-card__flush' : 'na-card__body'}>
+            {intro && <p className={`na-card__intro${flush ? ' na-card__intro--flush' : ''}`}>{intro}</p>}
+            {children}
+          </div>
+          {note && <p className="na-card__note"><Icon name="info" size={14} />{note}</p>}
+        </div>
+      </div>
     </section>
   )
 }
@@ -108,19 +131,25 @@ function Card({ title, subtitle, children, note, flush }: { title: string; subti
 function SurveyCard({ s, set }: { s: NpsSettings; set: Set }) {
   const empty = !s.question.trim()
   return (
-    <Card title="Survey" subtitle="The same question and follow-ups are used on every channel.">
-      <Input label="Question" fullWidth value={s.question} onChange={(e) => set('question', e.target.value)} error={empty} helperText={empty ? 'The question can’t be empty.' : undefined} />
-      <div className="na-subcard">
-        <div className="na-subcard__head">
+    <Card title="Survey settings">
+      <div className="na-qgroup">
+        <Input label="Question" fullWidth value={s.question} onChange={(e) => set('question', e.target.value)} error={empty} helperText={empty ? 'The question can’t be empty.' : undefined} />
+        <div className="na-follow">
           <Checkbox checked={s.askComment} onChange={(e) => set('askComment', e.target.checked)} label="Ask a follow-up question, based on the score" />
-        </div>
-        {s.askComment && (
-          <div className="na-subcard__body">
-            <Input label="Detractors (0 to 6)" fullWidth value={s.detractorPrompt} onChange={(e) => set('detractorPrompt', e.target.value)} />
-            <Input label="Passives (7 and 8)" fullWidth value={s.passivePrompt} onChange={(e) => set('passivePrompt', e.target.value)} />
-            <Input label="Promoters (9 and 10)" fullWidth value={s.promoterPrompt} onChange={(e) => set('promoterPrompt', e.target.value)} />
+          <div className={`na-reveal${s.askComment ? ' na-reveal--open' : ''}`} inert={!s.askComment}>
+            <div className="na-reveal__clip">
+              <div className="na-prompts">
+                <Input label="Detractors (0 to 6)" fullWidth value={s.detractorPrompt} onChange={(e) => set('detractorPrompt', e.target.value)} />
+                <Input label="Passives (7 and 8)" fullWidth value={s.passivePrompt} onChange={(e) => set('passivePrompt', e.target.value)} />
+                <Input label="Promoters (9 and 10)" fullWidth value={s.promoterPrompt} onChange={(e) => set('promoterPrompt', e.target.value)} />
+              </div>
+            </div>
           </div>
-        )}
+        </div>
+      </div>
+      <div className="na-ends">
+        <Input label="Low score label (0)" fullWidth value={s.lowLabel} onChange={(e) => set('lowLabel', e.target.value)} error={!s.lowLabel.trim()} helperText={!s.lowLabel.trim() ? 'Required.' : undefined} />
+        <Input label="High score label (10)" fullWidth value={s.highLabel} onChange={(e) => set('highLabel', e.target.value)} error={!s.highLabel.trim()} helperText={!s.highLabel.trim() ? 'Required.' : undefined} />
       </div>
       <Input label="Thank-you message" fullWidth value={s.thanks} onChange={(e) => set('thanks', e.target.value)} />
     </Card>
@@ -132,7 +161,7 @@ function ChannelsCard({ s, set, readOnly, connected, previewing, onPreview }: { 
   return (
     <Card
       title="Channels"
-      subtitle="Each customer gets one survey by email if we have their address, or on another channel they’ve used. Here’s how it’s sent on each."
+      intro="Each customer gets one survey, on the channel of their latest conversation. Here’s how it’s sent on each."
       flush
     >
       <ul className="na-chlist">
@@ -172,7 +201,7 @@ function WhoCard({ s, set, readOnly }: { s: NpsSettings; set: Set; readOnly: boo
   const [domainError, setDomainError] = useState<string | null>(null)
   const excludedText = s.excludedInboxes.length === 0 ? 'Choose inboxes' : s.excludedInboxes.map((id) => INBOXES.find((i) => i.id === id)?.name).join(', ')
   return (
-    <Card title="Who gets it" subtitle="Only saved contacts with a verified email address or phone number.">
+    <Card title="Who to ask" intro="Only saved contacts with a verified email, phone number or Slack account.">
       <SelectField label="Only contacts with a conversation in the last" helper="Skips inactive contacts who haven’t reached out recently." text={`${s.activityMonths} months`} readOnly={readOnly} width={320}
         menu={(close) => <Dropdown variant="radio" value={String(s.activityMonths)} options={ACTIVITY_MONTHS.map((m) => ({ value: String(m), label: `${m} months` }))} onChange={(v) => { set('activityMonths', Number(Array.isArray(v) ? v[0] : v)); close() }} />} />
       <div className="na-field">
@@ -210,7 +239,7 @@ function WhoCard({ s, set, readOnly }: { s: NpsSettings; set: Set; readOnly: boo
 
 function WhenCard({ s, set, readOnly }: { s: NpsSettings; set: Set; readOnly: boolean }) {
   return (
-    <Card title="When and how often" subtitle="Set how often a contact can be asked and how long to wait after a support conversation.">
+    <Card title="Frequency and scheduling" intro="Set how often a contact can be asked and how long to wait after a support conversation.">
       <PeriodField s={s} set={set} readOnly={readOnly} />
       <SelectField label="Wait after a conversation closes" tip="Keeps NPS from landing right after CSAT." text={`${s.waitDays} days`} readOnly={readOnly} width={320}
         menu={(close) => <Dropdown variant="radio" value={String(s.waitDays)} options={WAITS.map((d) => ({ value: String(d), label: `${d} days` }))} onChange={(v) => { set('waitDays', Number(Array.isArray(v) ? v[0] : v)); close() }} />} />
@@ -285,7 +314,7 @@ function PeriodField({ s, set, readOnly }: { s: NpsSettings; set: Set; readOnly:
 function SurveyPageCard({ s, set, readOnly, onPreview }: { s: NpsSettings; set: Set; readOnly: boolean; onPreview: () => void }) {
   const file = useRef<HTMLInputElement>(null)
   return (
-    <Card title="Survey page" subtitle="Opens from the links in email and SMS. It shows your logo and no Hiver branding.">
+    <Card title="Survey web page" intro="Opens from the links in email and SMS. It shows your logo and no Hiver branding.">
       <div className="na-logo">
         <div className="na-logo__box">{s.logo ? <img src={s.logo} alt="Your logo" /> : <span className="na-hint">No logo</span>}</div>
         <div className="na-logo__actions">

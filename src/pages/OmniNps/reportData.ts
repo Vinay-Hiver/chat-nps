@@ -1,6 +1,6 @@
 // Mock data for Analytics › Reports › NPS: ~140 answers in the last 12 weeks (and as many in the 12 before, for the
 // change figures) across email, chat, Slack, WhatsApp and SMS. Follows the Omni NPS rules: each contact is asked at
-// most once every 90 days on a single delivery channel (verified email if on file, else fallback), and scores do not
+// most once every 90 days on a single delivery channel (the channel of the contact's latest conversation), and scores do not
 // depend on the delivery channel. Generated from a fixed seed so numbers stay deterministic between reloads.
 import { groupOf } from './store'
 import type { Channel, Group } from './store'

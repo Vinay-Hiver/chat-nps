@@ -14,7 +14,7 @@ export const COMMENT_MAX = 1000
 const SCORES = Array.from({ length: 11 }, (_, i) => i)
 
 /** The eleven score buttons with the end labels. Wraps to 0–5 and 6–10 when its container is narrow. */
-export function Scale({ value, onPick, labelledBy }: { value: number | null; onPick: (n: number) => void; labelledBy: string }) {
+export function Scale({ s, value, onPick, labelledBy }: { s: NpsSettings; value: number | null; onPick: (n: number) => void; labelledBy: string }) {
   return (
     <div className="on-scale">
       <div className="on-scale__row" role="radiogroup" aria-labelledby={labelledBy}>
@@ -25,7 +25,7 @@ export function Scale({ value, onPick, labelledBy }: { value: number | null; onP
           >{n}</button>
         ))}
       </div>
-      <div className="on-scale__ends" aria-hidden><span>Not likely</span><span>Very likely</span></div>
+      <div className="on-scale__ends" aria-hidden><span>{s.lowLabel}</span><span>{s.highLabel}</span></div>
     </div>
   )
 }
@@ -80,7 +80,7 @@ export function ChatCard({ s, onScore, onComment, onShown }: AnswerProps & { onS
             {phase === 'thanks' ? <p className="on-thanks">{s.thanks}</p> : (
               <>
                 <p className="on-q on-chatcard__q" id="on-card-q">{s.question}</p>
-                <Scale value={score} onPick={pick} labelledBy="on-card-q" />
+                <Scale s={s} value={score} onPick={pick} labelledBy="on-card-q" />
                 {score !== null && s.askComment && (
                   <>
                     <Comment s={s} score={score} value={comment} onChange={setComment} id="on-card-comment" />
@@ -119,7 +119,7 @@ export function EmailSurvey({ s, name = 'Meera', to = 'meera@rivermill.com', fro
       <div className="on-mail__body">
         <p>Hi {name},</p>
         <p className="on-q" id="on-mail-q">{s.question}</p>
-        <Scale value={null} onPick={(n) => onPick?.(n)} labelledBy="on-mail-q" />
+        <Scale s={s} value={null} onPick={(n) => onPick?.(n)} labelledBy="on-mail-q" />
         <p className="on-mail__foot">Pick a number and you’re done. This survey closes in 7 days.</p>
       </div>
     </div>
@@ -148,7 +148,7 @@ export function SlackSurvey({ s, handle = 'lena' }: { s: NpsSettings; handle?: s
                 <button key={n} type="button" role="radio" aria-checked={score === n} aria-label={`${n} out of 10`} className={`on-slack__key${score === n ? ' on-slack__key--on' : ''}`} onClick={() => setScore(n)}>{n}</button>
               ))}
             </div>
-            <span className="on-mail__foot">0 is not likely, 10 is very likely</span>
+            <span className="on-mail__foot">0 is {s.lowLabel.toLowerCase()}, 10 is {s.highLabel.toLowerCase()}</span>
           </div>
         </div>
         {score !== null && (
@@ -187,7 +187,7 @@ export function WhatsAppSurvey({ s }: { s: NpsSettings }) {
           <div className="on-wa__list" role="radiogroup" aria-label="Score">
             {SCORES.map((n) => (
               <button key={n} type="button" role="radio" aria-checked={false} className="on-wa__row" onClick={() => pick(n)}>
-                <span>{n}{n === 0 ? ' · Not likely' : n === 10 ? ' · Very likely' : ''}</span><span className="on-wa__radio" aria-hidden />
+                <span>{n}{n === 0 ? ` · ${s.lowLabel}` : n === 10 ? ` · ${s.highLabel}` : ''}</span><span className="on-wa__radio" aria-hidden />
               </button>
             ))}
           </div>
@@ -227,7 +227,7 @@ export function SurveyPage({ s, state, initialScore = 8, onScore, onComment, onD
         {state === 'expired' ? <p className="on-page__closed">This survey has closed.</p> : state === 'thanks' ? <p className="on-thanks">{s.thanks}</p> : (
           <>
             <p className="on-q" id="on-page-q">{s.question}</p>
-            <Scale value={score} onPick={(n) => { setScore(n); onScore?.(n) }} labelledBy="on-page-q" />
+            <Scale s={s} value={score} onPick={(n) => { setScore(n); onScore?.(n) }} labelledBy="on-page-q" />
             {score !== null && <p className="on-page__saved"><Icon name="tick" size={14} />Your score is saved.</p>}
             {score === null ? null : s.askComment ? (
               <>

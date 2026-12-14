@@ -1,6 +1,7 @@
 // Omni NPS (Product Spec: Omni NPS): account-level relationship NPS. The admin sets up one survey for the whole account;
-// Hiver sends to the contact's verified email if available, otherwise falls back to the next verified channel they've
-// used, at most once per period counted across all channels. Voice isn't used.
+// Hiver sends on the channel of the contact's latest conversation (connected channels only), at most once per period
+// counted across all channels. An open conversation holds the survey until it closes, or goes quiet for
+// OPEN_STALE_DAYS. Voice isn't used.
 // Everything here is mock data held in memory: the settings, the contacts and their conversations, the prototype's
 // date, the daily check that decides who is due, the log, and the answers given in the survey screens.
 import { createContext, useContext, useMemo, useState } from 'react'
@@ -34,6 +35,8 @@ export const firstInbox = (c: Channel) => INBOXES.find((i) => i.channel === c)!.
 export const SUBJECT = `Quick question from ${COMPANY}`
 /** Chat: if a due contact doesn't visit within this many days, the survey goes by email instead. */
 export const CHAT_FALLBACK_DAYS = 14
+/** An open conversation with no activity for this many days no longer holds the survey back. */
+export const OPEN_STALE_DAYS = 14
 
 /** WhatsApp templates on the connected number. Only approved ones can be picked. */
 export const WHATSAPP_TEMPLATES = [
@@ -50,6 +53,9 @@ const MONTH = 30
 export type NpsSettings = {
   enabled: boolean
   question: string
+  /** The labels at the two ends of the 0–10 scale. */
+  lowLabel: string
+  highLabel: string
   askComment: boolean
   detractorPrompt: string
   passivePrompt: string
@@ -69,6 +75,8 @@ export type NpsSettings = {
 export const DEFAULT_SETTINGS: NpsSettings = {
   enabled: false,
   question: `How likely are you to recommend ${COMPANY} to a friend or colleague?`,
+  lowLabel: 'Not likely',
+  highLabel: 'Very likely',
   askComment: true,
   detractorPrompt: 'Sorry to hear that. What could we have done better?',
   passivePrompt: 'Thanks! What would make it a 10?',
@@ -146,9 +154,9 @@ function activeConversations(s: NpsSettings, c: Contact, today: number) {
   return c.conversations.filter((x) => !(s.inboxMode === 'except' && s.excludedInboxes.includes(x.inboxId)) && (x.open || today - x.day <= s.activityMonths * MONTH))
 }
 
-/** The channel of the contact's latest conversation in the window. */
-function latestChannel(list: Conversation[]): Channel | undefined {
-  return [...list].sort((a, b) => b.day - a.day)[0]?.channel
+/** The contact's latest conversation in the window. */
+function latestConversation(list: Conversation[]): Conversation | undefined {
+  return [...list].sort((a, b) => b.day - a.day)[0]
 }
 
 /** Email: the inbox of the contact's latest email conversation, so the survey comes from an address they know. */
@@ -162,7 +170,8 @@ export const HOW: Record<Channel, string> = { email: 'NPS by email', chat: 'the 
 /**
  * The PRD's daily check for one contact. A contact is due when they're identified, had a conversation on an included
  * channel and inbox within the activity window, have been known long enough, haven't been asked within the period,
- * have no open conversation, and none closed within the wait. Excluded domains are never asked.
+ * have no open conversation (one quiet for OPEN_STALE_DAYS no longer counts) and none closed within the wait. The survey
+ * goes on the channel of their latest conversation. Excluded domains are never asked.
  */
 export const ALL_CHANNELS: Channel[] = ['email', 'chat', 'slack', 'whatsapp', 'sms']
 
@@ -178,16 +187,16 @@ export function check(s: NpsSettings, c: Contact, today: number, connected: Chan
     const ago = today - c.lastNps
     return { kind: 'notdue', text: `Not due: asked ${plural(ago, 'day')} ago, next in ${plural(s.period - ago, 'day')}` }
   }
-  // Email first when a verified address is available and connected; otherwise fall back to the next verified connected channel.
-  const fallback = latestChannel(active.filter((x) => connected.includes(x.channel)))
-  const channel: Channel | undefined = c.chatPendingSince !== undefined && connected.includes('chat')
-    ? 'chat'
-    : c.email && connected.includes('email')
-      ? 'email'
-      : fallback
-  if (!channel) return { kind: 'notasked', text: 'Not asked: no connected channel to reach them on' }
+  // The survey goes where the conversation happened: the channel of their latest conversation. A chat card already
+  // waiting for the next visit stays on chat.
+  const latest = latestConversation(active)
+  const channel: Channel | undefined = c.chatPendingSince !== undefined && connected.includes('chat') ? 'chat' : latest?.channel
+  if (!channel) return { kind: 'notasked', text: 'Not asked: no conversation to follow' }
+  if (!connected.includes(channel)) return { kind: 'notasked', text: `Not asked: their latest conversation was on ${channelLabel(channel)}, which isn’t connected` }
   const how = HOW[channel]
-  if (c.conversations.some((x) => x.open)) return { kind: 'waiting', text: `Waiting: has an open conversation, then ${how}`, channel }
+  // An open conversation holds the survey, unless it has gone quiet.
+  const holding = c.conversations.find((x) => x.open && today - x.day < OPEN_STALE_DAYS)
+  if (holding) return { kind: 'waiting', text: `Waiting: open conversation on ${channelLabel(holding.channel)}, then ${how}`, channel }
   const lastClose = Math.max(...c.conversations.map((x) => x.day))
   const since = today - lastClose
   if (since < s.waitDays) {
@@ -197,8 +206,7 @@ export function check(s: NpsSettings, c: Contact, today: number, connected: Chan
   if (c.chatPendingSince !== undefined) {
     return { kind: 'due', text: `Due: chat card waiting for the next visit (${plural(today - c.chatPendingSince, 'day')} so far)`, channel: 'chat' }
   }
-  const reason = channel === 'email' ? 'verified email on file' : 'fallback: no verified email'
-  return { kind: 'due', text: `Due: ${how} (${reason})`, channel }
+  return { kind: 'due', text: `Due: ${how} (latest conversation: ${channelLabel(channel)}, ${dateOf(latest!.day)})`, channel }
 }
 
 /** Contacts who will be asked in the next 30 days: those due now, plus those waiting or not due whose day falls inside. */
@@ -302,7 +310,12 @@ export function NpsProvider({ children }: { children: ReactNode }) {
         setLog((l) => [{ id: Math.random(), day: today + days, contact: 'Prototype', outcome: `Moved forward ${plural(days, 'day')}`, lines: [] }, ...l])
       },
       closeConversation: (contactId, channel) => {
-        setContacts((list) => list.map((c) => (c.id === contactId ? { ...c, conversations: [...c.conversations, { channel, inboxId: firstInbox(channel), day: today }] } : c)))
+        // Closing an open conversation on that channel ends it today; otherwise a new closed one is recorded.
+        setContacts((list) => list.map((c) => {
+          if (c.id !== contactId) return c
+          const openOne = c.conversations.find((x) => x.open && x.channel === channel)
+          return { ...c, conversations: openOne ? c.conversations.map((x) => (x === openOne ? { ...x, open: false, day: today } : x)) : [...c.conversations, { channel, inboxId: firstInbox(channel), day: today }] }
+        }))
         setResults(null)
         setLog((l) => [entry({ contact: nameOf(contactId), channel, outcome: `Conversation closed on ${channelLabel(channel)}`, lines: [`NPS waits ${plural(saved.waitDays, 'day')} after this`] }), ...l])
       },
