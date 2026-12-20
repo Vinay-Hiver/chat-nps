@@ -527,11 +527,8 @@ function ResponsesCard({ s, set, readOnly }: { s: NpsSettings; set: Set; readOnl
   const agentText = s.copyAgents.length === 0 ? 'Choose agents' : AGENTS.filter((a) => s.copyAgents.includes(a.value)).map((a) => a.label).join(', ')
   return (
     <Card title="Survey responses" note="For anything else, use Automations. NPS score, group and date are contact fields you can use as conditions.">
-      <Section title="Where responses go" text="Responses are saved on the contact and their account in Customers. No conversation is created in any inbox.">
-        <div className="na-info">
-          <Icon name="user" size={16} />
-          <span>The contact gets the score, group, date and follow-up answer, and an entry in their Activity. The account NPS updates. If there’s no contact yet, Omni creates one.</span>
-        </div>
+      <Section>
+        <p className="na-sec__text">Responses are saved on the contact and their account in Customers. No conversation is created in any inbox.</p>
       </Section>
       <Section title="Send a copy of each response" text="These people get responses by email, so someone can follow up.">
         <SelectField label="For" text={COPY_WHEN.find((o) => o.value === s.copyWhen)!.label} readOnly={readOnly} width={FIELD_W}
