@@ -15,15 +15,20 @@ type HealthLine = { title: string; icon: string; before: string; link: string; a
 const SIGNAL_COUNT = 4
 
 /** The account Overview, from Figma (Chat NPS CSAT, node 33:11326): Account health and Account sentiment side by side. */
-export function AccountInsights({ account, conversations, onOpenConversation, onOpenContact }: {
+export function AccountInsights({ account, conversations, onOpenConversation, onOpenContact, npsData, nameOf }: {
   account: Account
   conversations: NpsResponse[]
+  /** The account's NPS, when it doesn't come from the Customers sample data (accounts opened from the NPS report). */
+  npsData?: ReturnType<typeof accountNps>
+  /** A contact's name, when the contact isn't in the Customers sample data. */
+  nameOf?: (contactId: string) => string | undefined
   onOpenConversation: (id: string) => void
   onOpenContact: (id: string, tab?: 'conversations' | 'activity') => void
   onSeeConversations: () => void
   onSeeContacts: () => void
 }) {
-  const { nps, split } = accountNps(account.id, CUSTOMERS_PERIOD)
+  const data = npsData ?? accountNps(account.id, CUSTOMERS_PERIOD)
+  const { nps, split } = data
   const mood: Mood | null = nps === null ? null : nps < 0 ? 'negative' : nps >= 30 ? 'positive' : 'neutral'
   const [signal, setSignal] = useState<{ title: string; text: string; img: string; nps?: boolean } | null>(null)
   const link = plural(SIGNAL_COUNT, 'conversation')
@@ -49,12 +54,13 @@ export function AccountInsights({ account, conversations, onOpenConversation, on
     <div className="cust-overview cust-insights">
       <AccountHealth account={account} lines={lines} />
       <Sentiment account={account} mood={mood} />
-      {signal?.nps && <NpsSignalModal title={signal.title} text={signal.text} img={signal.img} answers={accountNps(account.id, CUSTOMERS_PERIOD).latest} onClose={() => setSignal(null)} onOpenContact={(id) => { setSignal(null); onOpenContact(id, 'activity') }} />}
+      {signal?.nps && <NpsSignalModal title={signal.title} text={signal.text} img={signal.img} answers={data.latest} nameOf={nameOf} onClose={() => setSignal(null)} onOpenContact={(id) => { setSignal(null); onOpenContact(id, 'activity') }} />}
       {signal && !signal.nps && (
         <SignalModal
           {...signal}
           account={account}
           conversations={conversations}
+          nameOf={nameOf}
           onClose={() => setSignal(null)}
           onOpenConversation={(id) => { setSignal(null); onOpenConversation(id) }}
         />
@@ -187,12 +193,13 @@ function Sentiment({ account, mood }: { account: Account; mood: Mood | null }) {
  * The conversations behind a health signal (Figma 33:11446): the signal in the header, then the linked conversations.
  * The last one belongs to an inbox the viewer can't see, so it is blurred and says so on hover.
  */
-function SignalModal({ title, text, img, account, conversations, onClose, onOpenConversation }: {
+function SignalModal({ title, text, img, account, conversations, nameOf, onClose, onOpenConversation }: {
   title: string
   text: string
   img: string
   account: Account
   conversations: NpsResponse[]
+  nameOf?: (contactId: string) => string | undefined
   onClose: () => void
   onOpenConversation: (id: string) => void
 }) {
@@ -225,12 +232,12 @@ function SignalModal({ title, text, img, account, conversations, onClose, onOpen
         <div className="cust-sig__body">
           <span className="cust-sig__count">{plural(SIGNAL_COUNT, 'conversation')} linked to this signal</span>
           {shown.map((r, i) => {
-            const contact = contactById(r.contactId)
+            const name = nameOf?.(r.contactId) ?? contactById(r.contactId)?.name
             return (
               <button key={`${r.id}-${i}`} type="button" className="cust-sig__card" onClick={() => onOpenConversation(conversationIdFor(r))}>
                 <span className="cust-sig__row">
                   <Icon name="chatinbox" size={14} />
-                  <span className="cust-sig__who">{contact?.name ?? 'Visitor'}</span>
+                  <span className="cust-sig__who">{name ?? 'Visitor'}</span>
                   <span className="cust-sig__sep" />
                   <span className="cust-sig__status"><Icon name="openstatus" size={14} />Open</span>
                   <span className="cust-ins__spacer" />
@@ -273,8 +280,8 @@ function SignalModal({ title, text, img, account, conversations, onClose, onOpen
  * The contacts behind the NPS signal: each answering contact's latest score, lowest first, with their comment. Opens the
  * contact, not a conversation: the survey went out days after a conversation, so no one conversation explains it.
  */
-function NpsSignalModal({ title, text, img, answers, onClose, onOpenContact }: {
-  title: string; text: string; img: string; answers: NpsResponse[]; onClose: () => void; onOpenContact: (id: string) => void
+function NpsSignalModal({ title, text, img, answers, nameOf, onClose, onOpenContact }: {
+  title: string; text: string; img: string; answers: NpsResponse[]; nameOf?: (contactId: string) => string | undefined; onClose: () => void; onOpenContact: (id: string) => void
 }) {
   const boxRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -297,13 +304,13 @@ function NpsSignalModal({ title, text, img, answers, onClose, onOpenContact }: {
         <div className="cust-sig__body">
           <span className="cust-sig__count">{plural(answers.length, 'contact')} answered · latest answer each</span>
           {answers.map((r) => {
-            const contact = contactById(r.contactId)
+            const name = nameOf?.(r.contactId) ?? contactById(r.contactId)?.name
             const group = npsGroup(r.score)
             return (
               <button key={r.id} type="button" className="cust-sig__card" onClick={() => onOpenContact(r.contactId)}>
                 <span className="cust-sig__row">
-                  <Avatar initial={contact?.name[0] ?? '?'} size="small" color="violet" />
-                  <span className="cust-sig__who">{contact?.name}</span>
+                  <Avatar initial={name?.[0] ?? '?'} size="small" color="violet" />
+                  <span className="cust-sig__who">{name}</span>
                   <span className="cust-sig__sep" />
                   <span className={`cust-sig__score cust-sig__score--${group}`}>{r.score} · {group[0].toUpperCase() + group.slice(1)}</span>
                   <span className="cust-ins__spacer" />

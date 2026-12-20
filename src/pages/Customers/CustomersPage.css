@@ -231,3 +231,7 @@
 .cust-sig__inbox, .cust-sig__agent { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--slateTextSubtle); white-space: nowrap; }
 .cust-sig__agent { gap: 6px; }
 .cust-sig__blur { filter: blur(4px); user-select: none; }
+
+.cust-npsrow { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cust-lock { display: flex; align-items: center; gap: 6px; margin: 0; font: var(--text-body-xs-regular); color: var(--slateTextSubtle); }
+.cust-lock svg { flex: none; color: var(--slateIconsSubtle); }

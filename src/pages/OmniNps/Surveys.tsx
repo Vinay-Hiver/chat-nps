@@ -2,10 +2,10 @@
 // the WhatsApp template, the SMS, and the survey page that the email and SMS links open.
 // The 0 to 10 scale is neutral: all eleven buttons look the same until one is picked.
 import { useEffect, useState } from 'react'
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Button } from '../../components/Button'
 import { Icon } from '../../icons/Icon'
-import { COMPANY, INBOXES, SUBJECT, inboxById, promptFor } from './store'
+import { COMPANY, INBOXES, SUBJECT, groupOf, inboxById, promptFor, thanksFor } from './store'
 import type { Inbox, NpsSettings } from './store'
 import '../SlackCsat/SlackCsatPage.css'
 import './omni-nps.css'
@@ -14,6 +14,24 @@ export const COMMENT_MAX = 1000
 const SCORES = Array.from({ length: 11 }, (_, i) => i)
 
 /** The eleven score buttons with the end labels. Wraps to 0–5 and 6–10 when its container is narrow. */
+/** Opens and closes its content by animating the height, so what follows a pick doesn't jump in. */
+function Collapse({ open, children }: { open: boolean; children: ReactNode }) {
+  const [mounted, setMounted] = useState(open)
+  const [shown, setShown] = useState(open)
+  useEffect(() => {
+    if (open) {
+      setMounted(true)
+      const r = requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)))
+      return () => cancelAnimationFrame(r)
+    }
+    setShown(false)
+    const t = setTimeout(() => setMounted(false), 280)
+    return () => clearTimeout(t)
+  }, [open])
+  if (!mounted) return null
+  return <div className={`on-collapse${shown ? ' on-collapse--open' : ''}`}><div className="on-collapse__clip">{children}</div></div>
+}
+
 export function Scale({ s, value, onPick, labelledBy }: { s: NpsSettings; value: number | null; onPick: (n: number) => void; labelledBy: string }) {
   return (
     <div className="on-scale">
@@ -21,7 +39,7 @@ export function Scale({ s, value, onPick, labelledBy }: { s: NpsSettings; value:
         {SCORES.map((n) => (
           <button
             key={n} type="button" role="radio" aria-checked={value === n} aria-label={`${n} out of 10`}
-            className={`on-scale__btn${value === n ? ' on-scale__btn--on' : ''}`} onClick={() => onPick(n)}
+            className={`on-scale__btn on-scale__btn--${groupOf(n)}${value === n ? ' on-scale__btn--on' : ''}`} onClick={() => onPick(n)}
           >{n}</button>
         ))}
       </div>
@@ -77,20 +95,22 @@ export function ChatCard({ s, onScore, onComment, onShown }: AnswerProps & { onS
         {active && (
           <div className={`on-chatcard${phase === 'thanks' ? ' on-chatcard--fade' : ''}`} role="dialog" aria-label="Quick question">
             <button type="button" className="on-chatcard__x" aria-label="Close" onClick={() => setPhase('gone')}><Icon name="close" size={14} /></button>
-            {phase === 'thanks' ? <p className="on-thanks">{s.thanks}</p> : (
+            {phase === 'thanks' ? <p className="on-thanks">{thanksFor(s, score ?? 10)}</p> : (
               <>
                 <p className="on-q on-chatcard__q" id="on-card-q">{s.question}</p>
                 <Scale s={s} value={score} onPick={pick} labelledBy="on-card-q" />
-                {score !== null && s.askComment && (
-                  <>
-                    <Comment s={s} score={score} value={comment} onChange={setComment} id="on-card-comment" />
-                    <div className="on-actions">
-                      <Button variant="ghost" size="sm" onClick={() => finish('')}>Skip</Button>
-                      <Button variant="primary" size="sm" disabled={!comment.trim()} onClick={() => finish(comment.trim())}>Send</Button>
+                <Collapse open={score !== null}>
+                  {score !== null && s.askComment && (
+                    <div className="on-chatcard__more">
+                      <Comment s={s} score={score} value={comment} onChange={setComment} id="on-card-comment" />
+                      <div className="on-actions">
+                        <Button variant="ghost" size="sm" onClick={() => finish('')}>Skip</Button>
+                        <Button variant="primary" size="sm" disabled={!comment.trim()} onClick={() => finish(comment.trim())}>Send</Button>
+                      </div>
                     </div>
-                  </>
-                )}
-                {score !== null && !s.askComment && <p className="on-thanks on-thanks--inline">{s.thanks}</p>}
+                  )}
+                  {score !== null && !s.askComment && <p className="on-thanks on-thanks--inline">{thanksFor(s, score)}</p>}
+                </Collapse>
               </>
             )}
           </div>
@@ -120,7 +140,8 @@ export function EmailSurvey({ s, name = 'Meera', to = 'meera@rivermill.com', fro
         <p>Hi {name},</p>
         <p className="on-q" id="on-mail-q">{s.question}</p>
         <Scale s={s} value={null} onPick={(n) => onPick?.(n)} labelledBy="on-mail-q" />
-        <p className="on-mail__foot">Pick a number and you’re done. This survey closes in 7 days.</p>
+        {/* Unsubscribing stops NPS surveys for this contact on every channel, not just email. */}
+        <p className="on-mail__foot">Don’t want these surveys? <a className="on-mail__unsub" href="#" onClick={(e) => e.preventDefault()}>Unsubscribe</a></p>
       </div>
     </div>
   )
@@ -128,10 +149,13 @@ export function EmailSurvey({ s, name = 'Meera', to = 'meera@rivermill.com', fro
 
 /** The follow-up asked after a score in Slack and WhatsApp, where the contact answers by replying. */
 function followUp(s: NpsSettings, score: number) {
-  return s.askComment ? promptFor(s, score) : s.thanks
+  return s.askComment ? promptFor(s, score) : thanksFor(s, score)
 }
 
 /** Slack: like Slack CSAT, with 0–10 number buttons in place of the 3 faces. The score is saved in Slack; the follow-up is asked in the thread. */
+/** Slack shows the scores as number emojis: 0️⃣ to 9️⃣, then 🔟. */
+const keycap = (n: number) => (n === 10 ? '\u{1F51F}' : `${n}\uFE0F\u20E3`)
+
 export function SlackSurvey({ s, handle = 'lena' }: { s: NpsSettings; handle?: string }) {
   const [score, setScore] = useState<number | null>(null)
   return (
@@ -145,7 +169,7 @@ export function SlackSurvey({ s, handle = 'lena' }: { s: NpsSettings; handle?: s
             <span className="scs-msg__text" id="on-slack-q">@{handle} {s.question}</span>
             <div className="on-slack__keys" role="radiogroup" aria-labelledby="on-slack-q">
               {SCORES.map((n) => (
-                <button key={n} type="button" role="radio" aria-checked={score === n} aria-label={`${n} out of 10`} className={`on-slack__key${score === n ? ' on-slack__key--on' : ''}`} onClick={() => setScore(n)}>{n}</button>
+                <button key={n} type="button" role="radio" aria-checked={score === n} aria-label={`${n} out of 10`} className={`on-slack__key${score === n ? ' on-slack__key--on' : ''}`} onClick={() => setScore(n)}>{keycap(n)}</button>
               ))}
             </div>
             <span className="on-mail__foot">0 is {s.lowLabel.toLowerCase()}, 10 is {s.highLabel.toLowerCase()}</span>
@@ -224,7 +248,7 @@ export function SurveyPage({ s, state, initialScore = 8, onScore, onComment, onD
     <div className="on-page">
       {s.logo ? <img className="on-page__logo" src={s.logo} alt={COMPANY} /> : <div className="on-page__brand">{COMPANY}</div>}
       <div className="on-page__card">
-        {state === 'expired' ? <p className="on-page__closed">This survey has closed.</p> : state === 'thanks' ? <p className="on-thanks">{s.thanks}</p> : (
+        {state === 'expired' ? <p className="on-page__closed">This survey has closed.</p> : state === 'thanks' ? <p className="on-thanks">{thanksFor(s, score ?? 8)}</p> : (
           <>
             <p className="on-q" id="on-page-q">{s.question}</p>
             <Scale s={s} value={score} onPick={(n) => { setScore(n); onScore?.(n) }} labelledBy="on-page-q" />
@@ -234,7 +258,7 @@ export function SurveyPage({ s, state, initialScore = 8, onScore, onComment, onD
                 <Comment s={s} score={score} value={comment} onChange={setComment} id="on-page-comment" />
                 <Button variant="primary" size="sm" className="on-page__submit" onClick={() => { onComment?.(score, comment.trim()); onDone?.() }}>Submit</Button>
               </>
-            ) : <p className="on-thanks on-thanks--inline">{s.thanks}</p>}
+            ) : <p className="on-thanks on-thanks--inline">{thanksFor(s, score)}</p>}
           </>
         )}
       </div>

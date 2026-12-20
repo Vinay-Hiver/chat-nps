@@ -18,7 +18,7 @@ export const adminSections: AdminSidebarSection[] = [
       { id: 'help-center', label: 'Help Center', icon: 'file' },
       { id: 'web-forms', label: 'Web Forms', icon: 'webform' },
       { id: 'customer-portal', label: 'Customer Portal', icon: 'customerportal' },
-      { id: 'nps', label: 'NPS', icon: 'csat' },
+      { id: 'nps', label: 'Net Promoter Score', icon: 'csat' },
     ],
   },
   {

@@ -30,12 +30,10 @@ const COMMENTS: Record<Group, string[]> = {
 
 // Per channel: weekly send target, pool size (sized for the 90-day cooldown), and response rate.
 // Score odds stay uniform across all channels: the channel only delivers the survey.
-const MIX: Record<Channel, { sent: number; pool: number; rate: number }> = {
+const MIX: Partial<Record<Channel, { sent: number; pool: number; rate: number }>> = {
   email: { sent: 13, pool: 190, rate: 0.3 },
   chat: { sent: 9, pool: 130, rate: 0.45 },
   slack: { sent: 5, pool: 75, rate: 0.4 },
-  whatsapp: { sent: 4, pool: 60, rate: 0.38 },
-  sms: { sent: 3, pool: 45, rate: 0.18 },
 }
 
 const PROMOTER_PROB = 0.49
@@ -57,7 +55,7 @@ function build() {
 
   const channelSlots: Channel[] = []
   for (const c of Object.keys(MIX) as Channel[]) {
-    for (let k = 0; k < MIX[c].pool; k++) channelSlots.push(c)
+    for (let k = 0; k < MIX[c]!.pool; k++) channelSlots.push(c)
   }
 
   const contacts: ReportContact[] = channelSlots.map((channel, i) => {
@@ -81,7 +79,7 @@ function build() {
   // Generate chronologically from oldest week to newest so the 90-day cooldown is always respected.
   for (let w = WEEKS_OF_DATA - 1; w >= 0; w--) {
     for (const channel of Object.keys(MIX) as Channel[]) {
-      const m = MIX[channel]
+      const m = MIX[channel]!
       const pool = byChannel.get(channel) ?? []
       const sent = Math.max(1, Math.round(m.sent + (r() - 0.5) * 4))
       for (let k = 0; k < sent; k++) {
@@ -109,6 +107,11 @@ export const REPORT_CONTACTS = DATA.contacts
 export const REPORT_ANSWERS = DATA.answers
 export const REPORT_SENDS = DATA.sends
 export const reportContactById = (id: string) => REPORT_CONTACTS.find((c) => c.id === id)
+/** Report accounts open in Customers under this id (most of them aren't in the Customers sample data). */
+export const REPORT_ACCOUNT_PREFIX = 'rep-acc:'
+export const reportAccountId = (name: string) => `${REPORT_ACCOUNT_PREFIX}${name}`
+export const reportAccountName = (id: string | null | undefined) =>
+  id?.startsWith(REPORT_ACCOUNT_PREFIX) && REPORT_CONTACTS.some((c) => c.account === id.slice(REPORT_ACCOUNT_PREFIX.length)) ? id.slice(REPORT_ACCOUNT_PREFIX.length) : undefined
 export const reportAnswersForContact = (contactId: string) =>
   REPORT_ANSWERS.filter((a) => a.contactId === contactId).sort((a, b) => b.date.getTime() - a.date.getTime())
 

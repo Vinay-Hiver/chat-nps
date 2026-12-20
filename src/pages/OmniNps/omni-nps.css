@@ -48,16 +48,18 @@
 
 /* Screen D: the email */
 .on-mail { box-sizing: border-box; width: 100%; max-width: 640px; overflow: hidden; border: 1px solid var(--slateBorderLight); border-radius: 8px; background: var(--slateSurfaceWhite); }
-.on-mail__head { display: flex; flex-direction: column; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--slateBorderLight); }
+.on-mail__head { display: flex; flex-direction: column; gap: 12px; padding: 24px 32px; border-bottom: 1px solid var(--slateBorderLight); }
 .on-mail__subject { font: var(--fontWeightMedium) 16px/24px var(--fontFamily); color: var(--slateTextTitle); }
 .on-mail__from { display: flex; align-items: flex-start; gap: 10px; font: var(--text-body-sm-regular); color: var(--slateTextBody); }
 .on-mail__from b { font-weight: var(--fontWeightMedium); color: var(--slateTextTitle); }
 .on-mail__avatar { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9999px; background: var(--primarySurfaceDefault); font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateSurfaceWhite); }
 .on-mail__to { font: var(--text-body-xs-regular); color: var(--slateTextSubtle); }
-.on-mail__body { display: flex; flex-direction: column; gap: 12px; padding: 20px; font: var(--text-body-md-regular); color: var(--slateTextBody); }
+.on-mail__body { display: flex; flex-direction: column; gap: 12px; padding: 32px; font: var(--text-body-md-regular); color: var(--slateTextBody); }
 .on-mail__body p { margin: 0; }
 .on-mail__body .on-q { margin-top: 8px; }
 .on-mail__foot { font: var(--text-body-xs-regular); color: var(--slateTextSubtle); }
+.on-mail__body .on-mail__foot { margin-top: 12px; }
+.on-mail__unsub { color: inherit; text-decoration: underline; }
 
 /* Screen D: the survey page */
 .on-page { display: flex; flex-direction: column; align-items: center; gap: 24px; box-sizing: border-box; width: 100%; min-height: 100%; padding: 48px 16px; background: var(--slateSurfaceSubtle); }
@@ -71,8 +73,8 @@
 .on-slack { max-width: 520px; border: 1px solid var(--slateBorderLight); }
 .on-slack__bot { display: inline-flex; flex: none; align-items: center; justify-content: center; background: var(--primarySurfaceDefault); color: var(--slateSurfaceWhite); }
 .on-slack__actions { margin: 8px 0 4px; }
-.on-slack__keys { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
-.on-slack__key { width: 32px; height: 32px; padding: 0; border: 1px solid var(--slateBorderDefault); border-radius: 6px; background: var(--slateSurfaceSubtle); font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextTitle); cursor: pointer; }
+.on-slack__keys { display: grid; grid-template-columns: repeat(11, minmax(0, 32px)); gap: 4px; margin: 8px 0 4px; }
+.on-slack__key { width: 100%; height: 32px; padding: 0; border: 1px solid var(--slateBorderDefault); border-radius: 6px; background: var(--slateSurfaceSubtle); font: var(--fontWeightMedium) 14px/20px var(--fontFamily); color: var(--slateTextTitle); cursor: pointer; }
 .on-slack__key:hover { background: var(--slateSurfaceSubtle200); }
 .on-slack__key--on, .on-slack__key--on:hover { border-color: var(--primaryBorderDefault); background: var(--primarySurfaceSubtle); color: var(--primaryTextLabel); }
 .on-slack__thread { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 0 44px; padding: 10px 12px; border: 1px solid var(--slateBorderLight); border-radius: 8px; background: var(--slateSurfaceSubtle); }
@@ -105,3 +107,19 @@
 .on-sms__when--left { align-self: flex-start; margin-left: 6px; }
 .on-sms__msg { max-width: 85%; padding: 10px 12px; border-radius: 16px; background: var(--slateSurfaceSubtle); font: var(--text-body-md-regular); }
 .on-sms__link { padding: 0; border: 0; background: none; font: inherit; color: var(--primaryTextLabel); text-decoration: underline; cursor: pointer; }
+
+/* Follow-up in the chat card: the height eases open; the 12px gap rides inside so nothing jumps. */
+.on-chatcard > .on-collapse { display: grid; grid-template-rows: 0fr; margin-top: -12px; opacity: 0; transition: grid-template-rows 280ms cubic-bezier(0.32, 0.72, 0, 1), margin-top 280ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease; }
+.on-chatcard > .on-collapse--open { grid-template-rows: 1fr; margin-top: 0; opacity: 1; }
+.on-collapse__clip { min-height: 0; overflow: hidden; }
+.on-chatcard > .on-collapse > .on-collapse__clip { padding-top: 12px; }
+.on-chatcard__more { display: flex; flex-direction: column; gap: 12px; }
+@media (prefers-reduced-motion: reduce) { .on-chatcard > .on-collapse { transition: none; } }
+
+/* Scores are coloured by group: 0-6 detractors, 7-8 passives, 9-10 promoters. */
+.on-scale__btn--detractor { --sc-border: var(--errorBorderDefault); --sc-tint: var(--errorSurfaceSubtle); --sc-hover: var(--errorBorderLight); --sc-fill: var(--errorSurfaceDefault); --sc-text: var(--errorBorderDefault); }
+.on-scale__btn--passive { --sc-border: var(--pastelOrangeBorderDefault); --sc-tint: var(--pastelOrangeSurfaceSubtle); --sc-hover: var(--warningBorderLight); --sc-fill: var(--pastelOrangeSurfaceDark); --sc-text: var(--warningBorderDark); }
+.on-scale__btn--promoter { --sc-border: var(--successBorderDefault); --sc-tint: var(--successSurfaceSubtle); --sc-hover: var(--successBorderLight); --sc-fill: var(--successSurfaceDefault); --sc-text: var(--successTextBody); }
+.on-scale__btn--detractor, .on-scale__btn--passive, .on-scale__btn--promoter { border-color: transparent; background: var(--sc-tint); color: var(--sc-text); }
+.on-scale__btn--detractor:hover, .on-scale__btn--passive:hover, .on-scale__btn--promoter:hover { background: var(--sc-tint); border-color: var(--sc-hover); }
+.on-scale__btn--detractor.on-scale__btn--on, .on-scale__btn--passive.on-scale__btn--on, .on-scale__btn--promoter.on-scale__btn--on { border-color: var(--sc-fill); background: var(--sc-fill); color: var(--slateSurfaceWhite); }

@@ -10,9 +10,9 @@ import type { Split } from './data'
 import './nps.css'
 
 /** A score with its group, for example "3 · Detractor". */
-export function ScoreTag({ score, short }: { score: number; short?: boolean }) {
+export function ScoreTag({ score, short, groupOnly }: { score: number; short?: boolean; groupOnly?: boolean }) {
   const g = npsGroup(score)
-  return <Tag color={GROUP_COLOR[g]}>{short ? score : `${score} · ${GROUP_LABEL[g]}`}</Tag>
+  return <Tag color={GROUP_COLOR[g]}>{groupOnly ? GROUP_LABEL[g] : short ? score : `${score} · ${GROUP_LABEL[g]}`}</Tag>
 }
 
 /** An NPS value coloured by sign. */

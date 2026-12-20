@@ -17,11 +17,12 @@ import { navSampleFooterItems, navSampleItems } from '../../patterns/MainNav/sam
 import { PageLayout } from '../../patterns/PageLayout'
 import { ACCOUNTS, FEW_ANSWERS, TODAY, lastDays, accountById, accountNps, contactById, conversationIdFor, fmtDate, fmtNps, latestByContact, npsGroup, npsOf, pct, previousPeriod, responsesIn, splitOf } from '../Nps/data'
 import type { NpsResponse, Period } from '../Nps/data'
+import { openInNewTab } from '../Nps/nav'
 import type { Navigate } from '../Nps/nav'
 import { NpsValue, ScoreTag } from '../Nps/shared'
 import { ConversationModal } from '../Customers/ConversationModal'
-import { CHANNELS, GROUP_LABEL as OMNI_GROUP_LABEL, groupOf, useNps } from '../OmniNps/store'
-import { REPORT_ANSWERS, REPORT_SENDS, REPORT_TODAY, daysAgo, npsOf as omniNps, share, splitOf as omniSplit } from '../OmniNps/reportData'
+import { GROUP_LABEL as OMNI_GROUP_LABEL, groupOf, useNps } from '../OmniNps/store'
+import { REPORT_ANSWERS, REPORT_SENDS, REPORT_TODAY, daysAgo, reportAccountId, npsOf as omniNps, share, splitOf as omniSplit } from '../OmniNps/reportData'
 import type { ReportAnswer, ReportSend } from '../OmniNps/reportData'
 import './AnalyticsPage.css'
 
@@ -570,10 +571,11 @@ type OmniRow = ReportAnswer
 function OmniNpsReport({ onNavigate }: { onNavigate?: Navigate }) {
   const { answers: live, log, contacts } = useNps()
   const [weeks, setWeeks] = useState('12')
-  const [tab, setTab] = useState('accounts')
   const [groups, setGroups] = useState<Group[]>(['promoter', 'passive', 'detractor'])
   const [accPage, setAccPage] = useState(0)
   const [conPage, setConPage] = useState(0)
+  const [accQuery, setAccQuery] = useState('')
+  const [conQuery, setConQuery] = useState('')
   const [detail, setDetail] = useState<Tone | null>(null)
 
   // Answers and sends from the prototype controls join the mock data, dated today.
@@ -608,7 +610,9 @@ function OmniNpsReport({ onNavigate }: { onNavigate?: Navigate }) {
   const rangeControl = (
     <Select icon="calander" value={weeks} options={OMNI_RANGES} onChange={(v) => { setWeeks(v); setAccPage(0); setConPage(0) }} label="Date range" text={`${fmtDay(daysAgo(days - 1))} - ${fmtDay(REPORT_TODAY)}`} />
   )
-  const openContact = (r: OmniRow) => onNavigate?.('customers', { contactId: r.contactId, contactTab: 'activity', customersView: 'contacts' })
+  // Accounts and contacts open in a new tab, so the report stays where it was.
+  const openContact = (r: OmniRow) => openInNewTab('customers', { contactId: r.contactId, contactTab: 'activity', customersView: 'contacts' })
+  const openAccount = (name: string) => openInNewTab('customers', { accountId: reportAccountId(name), customersView: 'accounts' })
 
   if (detail) {
     const feedbackRows: FeedbackRow[] = answers.map((r) => ({
@@ -624,20 +628,6 @@ function OmniNpsReport({ onNavigate }: { onNavigate?: Navigate }) {
     )
   }
 
-  // Delivery by channel
-  const channelRows = CHANNELS.map((c) => {
-    const ca = answers.filter((a) => a.channel === c.value)
-    const cs = sends.filter((s) => s.channel === c.value)
-    return { id: c.value, label: c.label, icon: c.icon, sent: cs.length, responses: ca.length, rate: share(ca.length, cs.length) }
-  })
-  type ChannelRow = (typeof channelRows)[number]
-  const channelColumns: TableColumn<ChannelRow>[] = [
-    { key: 'label', header: 'Channel', render: (r) => <span className="ap-omni__channel"><Icon name={r.icon} size={16} />{r.label}</span> },
-    { key: 'sent', header: 'Surveys sent' },
-    { key: 'responses', header: 'Responses' },
-    { key: 'rate', header: 'Response rate', render: (r) => `${r.rate}%` },
-  ]
-
   // Accounts: each contact once, with their latest answer in the range
   const latest = new Map<string, OmniRow>()
   ;[...answers].sort((a, b) => a.date.getTime() - b.date.getTime()).forEach((a) => latest.set(a.contact, a))
@@ -646,9 +636,13 @@ function OmniNpsReport({ onNavigate }: { onNavigate?: Navigate }) {
   latestRows.forEach((a) => { const k = a.account ?? 'No account'; byAccount.set(k, [...(byAccount.get(k) ?? []), a]) })
   const accountRows = [...byAccount.entries()].map(([name, rows]) => { const s = omniSplit(rows.map((r) => r.score)); return { id: name, name, nps: omniNps(s), s } })
     .sort((a, b) => (a.name === 'No account' ? 1 : b.name === 'No account' ? -1 : b.s.total - a.s.total || a.name.localeCompare(b.name)))
+    .filter((r) => !accQuery.trim() || r.name.toLowerCase().includes(accQuery.trim().toLowerCase()))
   type AccRow = (typeof accountRows)[number]
   const accountColumns: TableColumn<AccRow>[] = [
-    { key: 'name', header: 'Account', render: (r) => (r.name === 'No account' ? <span className="ap-muted">No account</span> : r.name) },
+    {
+      key: 'name', header: 'Account',
+      render: (r) => (r.name === 'No account' ? <span className="ap-muted">No account</span> : <button type="button" className="ap-link" onClick={(e) => { e.stopPropagation(); openAccount(r.name) }}>{r.name}</button>),
+    },
     { key: 'nps', header: 'NPS', render: (r) => <NpsValue value={r.nps} /> },
     { key: 'responded', header: 'Contacts responded', render: (r) => r.s.total },
     { key: 'promoter', header: 'Promoters', render: (r) => r.s.promoter },
@@ -656,7 +650,8 @@ function OmniNpsReport({ onNavigate }: { onNavigate?: Navigate }) {
     { key: 'detractor', header: 'Detractors', render: (r) => r.s.detractor },
   ]
 
-  const contactRows = latestRows.filter((r) => groups.includes(groupOf(r.score)))
+  const cq = conQuery.trim().toLowerCase()
+  const contactRows = latestRows.filter((r) => groups.includes(groupOf(r.score)) && (!cq || `${r.contact} ${r.account ?? ''}`.toLowerCase().includes(cq)))
   const contactColumns: TableColumn<OmniRow>[] = [
     {
       key: 'contact', header: 'Contact', width: '16%',
@@ -682,26 +677,33 @@ function OmniNpsReport({ onNavigate }: { onNavigate?: Navigate }) {
         <p className="ap-foot">NPS is the share of promoters minus the share of detractors: {shareOf(split, 'promoter')}% − {shareOf(split, 'detractor')}% = {fmtNps(nps)}.</p>
       </section>
 
-      <section className="ap-section" aria-labelledby="ap-omni-channels">
-        <h2 id="ap-omni-channels" className="ap-section__title">Delivery by channel</h2>
-        <div className="ap-table"><Table aria-label="Delivery by channel" columns={channelColumns} rows={channelRows} getRowId={(r) => r.id} /></div>
+      <section className="ap-section" aria-labelledby="ap-omni-accounts">
+        <div className="ap-section__bar">
+          <div className="ap-section__left">
+            <h2 id="ap-omni-accounts" className="ap-section__title">Accounts</h2>
+            <span className="ap-search"><Input search size="sm" placeholder="Search" aria-label="Search accounts" value={accQuery} onChange={(e) => { setAccQuery(e.target.value); setAccPage(0) }} /></span>
+          </div>
+          <div className="ap-section__right"><Pager page={accPage} total={accountRows.length} onPage={setAccPage} /></div>
+        </div>
+        <div className="ap-table"><Table aria-label="NPS by account" columns={accountColumns} rows={accountRows.slice(accPage * PAGE_SIZE, (accPage + 1) * PAGE_SIZE)} getRowId={(r) => r.id} onRowClick={(r) => { if (r.name !== 'No account') openAccount(r.name) }} /></div>
+        {accountRows.length === 0 && <p className="ap-foot">No accounts match.</p>}
+        <p className="ap-foot">Each contact counts once, with their latest answer in the range.</p>
       </section>
 
-      <section className="ap-section" aria-label="Accounts and contacts">
-        <Tabs tabs={[{ value: 'accounts', label: 'Accounts', count: String(accountRows.length) }, { value: 'contacts', label: 'Contacts', count: String(latestRows.length) }]} value={tab} onChange={setTab} aria-label="Table" />
-        {tab === 'accounts' ? (
-          <>
-            <div className="ap-section__bar"><span className="ap-muted">Each contact counts once, with their latest answer in the range.</span><Pager page={accPage} total={accountRows.length} onPage={setAccPage} /></div>
-            <div className="ap-table"><Table aria-label="NPS by account" columns={accountColumns} rows={accountRows.slice(accPage * PAGE_SIZE, (accPage + 1) * PAGE_SIZE)} getRowId={(r) => r.id} /></div>
-          </>
-        ) : (
-          <>
-            <div className="ap-section__bar"><GroupFilter value={groups} onChange={(v) => { setGroups(v); setConPage(0) }} /><Pager page={conPage} total={contactRows.length} onPage={setConPage} /></div>
-            <div className="ap-table"><Table aria-label="NPS by contact" columns={contactColumns} rows={contactRows.slice(conPage * PAGE_SIZE, (conPage + 1) * PAGE_SIZE)} getRowId={(r) => r.id} onRowClick={openContact} /></div>
-            {contactRows.length === 0 && <p className="ap-foot">No contacts match.</p>}
-          </>
-        )}
-        <p className="ap-foot">NPS isn’t credited to agents, so there’s no per-agent table.</p>
+      <section className="ap-section" aria-labelledby="ap-omni-contacts">
+        <div className="ap-section__bar">
+          <div className="ap-section__left">
+            <h2 id="ap-omni-contacts" className="ap-section__title">Contacts</h2>
+            <span className="ap-search"><Input search size="sm" placeholder="Search" aria-label="Search contacts" value={conQuery} onChange={(e) => { setConQuery(e.target.value); setConPage(0) }} /></span>
+          </div>
+          <div className="ap-section__right">
+            <GroupFilter value={groups} onChange={(v) => { setGroups(v); setConPage(0) }} />
+            <Pager page={conPage} total={contactRows.length} onPage={setConPage} />
+          </div>
+        </div>
+        <div className="ap-table"><Table aria-label="NPS by contact" columns={contactColumns} rows={contactRows.slice(conPage * PAGE_SIZE, (conPage + 1) * PAGE_SIZE)} getRowId={(r) => r.id} onRowClick={openContact} /></div>
+        {contactRows.length === 0 && <p className="ap-foot">No contacts match.</p>}
+        <p className="ap-foot">Each contact’s latest answer in the range. NPS isn’t credited to agents, so there’s no per-agent table.</p>
       </section>
     </div>
   )

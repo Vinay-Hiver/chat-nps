@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { AnalyticsPage } from './pages/Analytics/AnalyticsPage'
 import { ConversationsPage } from './pages/Conversations/ConversationsPage'
 import { CustomersPage } from './pages/Customers/CustomersPage'
+import { targetFromUrl } from './pages/Nps/nav'
 import type { NavTarget } from './pages/Nps/nav'
 import { SharedInboxesPage } from './pages/SharedInboxes'
 import { WidgetDesignOptionsPage } from './pages/WidgetDesignOptions/WidgetDesignOptionsPage'
@@ -32,7 +33,11 @@ export default function App() {
 
 function Screens() {
   // `visit` changes on every navigation, so a link to another account or conversation re-opens the page there.
-  const [route, setRoute] = useState<{ page: Page; target?: NavTarget; visit: number }>({ page: 'admin', visit: 0 })
+  // A link opened in a new tab (?page=customers&accountId=…) starts on that page.
+  const [route, setRoute] = useState<{ page: Page; target?: NavTarget; visit: number }>(() => {
+    const fromUrl = targetFromUrl()
+    return fromUrl && PAGES.includes(fromUrl.page as Page) ? { page: fromUrl.page as Page, target: fromUrl.target, visit: 0 } : { page: 'admin', visit: 0 }
+  })
   const [adminItem, setAdminItem] = useState<AdminItem>(isOptions ? 'shared-inbox' : 'nps')
   const navigate = (id: string, target?: NavTarget) => {
     if (PAGES.includes(id as Page)) setRoute((r) => ({ page: id as Page, target, visit: r.visit + 1 }))
