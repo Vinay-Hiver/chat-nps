@@ -329,7 +329,7 @@ function AccountsList({ onOpen }: { onOpen: (id: string) => void }) {
     { key: 'name', header: 'Account name', width: '20%', render: (r) => <span className="cust-strong">{r.name}</span> },
     { key: 'domain', header: 'Domain', width: '18%', render: (r) => <Tag>{r.domain}</Tag> },
     {
-      key: 'nps', header: <SortHeader label="NPS (Last 12 months)" dir={sort} onChange={setSort} />, width: '19%',
+      key: 'nps', header: <SortHeader label="Account NPS (last 12 months)" dir={sort} onChange={setSort} />, width: '19%',
       render: (r) => r.nps === null ? <Dash /> : (
         <span className="nps-cell" title={r.split.total < FEW_ANSWERS ? `Based on few answers: fewer than ${FEW_ANSWERS} contacts` : undefined}>
           <NpsValue value={r.nps} /><span className="nps-cell__muted">· {r.split.total} contact{r.split.total === 1 ? '' : 's'}</span>
@@ -375,7 +375,7 @@ function ContactsList({ onOpen, onOpenAccount }: { onOpen: (id: string) => void;
       render: (r) => { const a = accountById(r.accountId); return a ? <button type="button" className="nps-link cust-link" onClick={(e) => { e.stopPropagation(); onOpenAccount(a.id) }}>{a.name}</button> : <Dash /> },
     },
     {
-      key: 'latest', header: <SortHeader label="Latest NPS" dir={sort} onChange={setSort} />, width: '18%',
+      key: 'latest', header: <SortHeader label="NPS response" dir={sort} onChange={setSort} />, width: '18%',
       render: (r) => r.latest ? <span className="nps-cell"><ScoreTag score={r.latest.score} /><span className="nps-cell__muted">{fmtDate(r.latest.date)}</span></span> : <Dash />,
     },
     { key: 'country', header: 'Country', render: (r) => r.country ?? <Dash /> },
@@ -405,7 +405,7 @@ function AccountView({ account, data, onBack, onOpenContact, onOpenConversation:
             <DetailRow icon="building" label="Account">{account.name}</DetailRow>
             <DetailRow icon="domain" label="Domain"><Tag>{account.domain}</Tag></DetailRow>
             <DetailRow icon="contact" label="Contacts">{contacts.length}</DetailRow>
-            <DetailRow icon="csat" label="NPS">{data.npsData ? <NpsLine nps={data.npsData.nps} n={data.npsData.split.total} /> : <NpsAccountValue accountId={account.id} />}</DetailRow>
+            <DetailRow icon="csat" label="Account NPS">{data.npsData ? <NpsLine nps={data.npsData.nps} n={data.npsData.split.total} /> : <NpsAccountValue accountId={account.id} />}</DetailRow>
             <hr className="cust-rule" />
             <MoreDetails fields={[['Account Owner', account.owner], ['CS Rep', account.csRep], ['Close Date', account.closeDate], ['Country', account.country], ['MRR', account.mrr]]} />
           </div>
@@ -444,7 +444,7 @@ function AccountContacts({ contacts, latestOf, onOpen }: { contacts: Contact[]; 
     { key: 'name', header: 'Name', render: (r) => <span className="nps-cell"><Avatar initial={r.name[0]} size="small" color={avatarColor(r.id)} />{r.name}</span> },
     { key: 'email', header: 'Email', render: (r) => <span className="cust-email">{r.email}</span> },
     { key: 'phone', header: 'Phone', render: (r) => r.phone ?? <Dash /> },
-    { key: 'latest', header: 'Latest NPS', render: (r) => { const l = latestOf(r.id); return l ? <span className="nps-cell"><ScoreTag score={l.score} /><span className="nps-cell__muted">{fmtDate(l.date)}</span></span> : <Dash /> } },
+    { key: 'latest', header: 'NPS response', render: (r) => { const l = latestOf(r.id); return l ? <span className="nps-cell"><ScoreTag score={l.score} /><span className="nps-cell__muted">{fmtDate(l.date)}</span></span> : <Dash /> } },
   ]
   return <Table aria-label="Contacts" columns={columns} rows={contacts} getRowId={(r) => r.id} onRowClick={(r) => onOpen(r.id)} />
 }
@@ -472,7 +472,7 @@ function ContactView({ contact, accountName, history, fromAccount, initialTab = 
             <DetailRow icon="building" label="Account">
               {account ? <button type="button" className="nps-link cust-link" onClick={() => onOpenAccount(account.id)}>{account.name}</button> : (accountName ?? '-')}
             </DetailRow>
-            <DetailRow icon="csat" label="Score">
+            <DetailRow icon="csat" label="NPS response">
               {latest ? (
                 <span className="nps-rp__line">
                   <span className={`nps-rp__num nps-rp__num--${npsGroup(latest.score)}`}>{latest.score} · {GROUP_LABEL[npsGroup(latest.score)]}</span>

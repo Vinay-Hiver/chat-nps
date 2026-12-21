@@ -18,7 +18,7 @@ export function NpsContactRows({ contactId, onOpenAccount }: Props) {
   const account = accountById(contact.accountId)
   return (
     <>
-      <Row icon="csat" label="Score">
+      <Row icon="csat" label="NPS response">
         {latest ? (
           <span className="nps-rp__line">
             <span className={`nps-rp__num nps-rp__num--${npsGroup(latest.score)}`}>{latest.score} · {GROUP_LABEL[npsGroup(latest.score)]}</span>
@@ -55,7 +55,7 @@ export function NpsAccountValue({ accountId }: { accountId: string }) {
 export function NpsAccountRows({ contactId }: Pick<Props, 'contactId'> & Partial<Props>) {
   const account = accountById(contactId ? contactById(contactId)?.accountId : undefined)
   if (!account) return null
-  return <Row icon="csat" label="NPS"><NpsAccountValue accountId={account.id} /></Row>
+  return <Row icon="csat" label="Account NPS"><NpsAccountValue accountId={account.id} /></Row>
 }
 
 /** The contact's name, email and phone for Contact details, and their account's name and domain for Account details. */
