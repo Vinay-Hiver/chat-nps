@@ -374,9 +374,10 @@ function ContactsList({ onOpen, onOpenAccount }: { onOpen: (id: string) => void;
       key: 'account', header: 'Account',
       render: (r) => { const a = accountById(r.accountId); return a ? <button type="button" className="nps-link cust-link" onClick={(e) => { e.stopPropagation(); onOpenAccount(a.id) }}>{a.name}</button> : <Dash /> },
     },
-    { key: 'latest', header: <SortHeader label="NPS score" dir={sort} onChange={setSort} />, render: (r) => r.latest ? r.latest.score : <Dash /> },
-    { key: 'group', header: 'NPS group', render: (r) => r.latest ? <ScoreTag score={r.latest.score} groupOnly /> : <Dash /> },
-    { key: 'date', header: 'NPS date', render: (r) => r.latest ? fmtDate(r.latest.date) : <Dash /> },
+    {
+      key: 'latest', header: <SortHeader label="Latest NPS" dir={sort} onChange={setSort} />, width: '18%',
+      render: (r) => r.latest ? <span className="nps-cell"><ScoreTag score={r.latest.score} /><span className="nps-cell__muted">{fmtDate(r.latest.date)}</span></span> : <Dash />,
+    },
     { key: 'country', header: 'Country', render: (r) => r.country ?? <Dash /> },
   ]
   return (
