@@ -272,6 +272,8 @@
 
 /* With NPS off the whole page is read-only: the preview dims along with the settings. */
 .na-side[inert] { opacity: 0.55; }
+/* NPS off: the preview loses its colours too, so nothing reads as live. */
+.na-side[inert] .na-preview__stage { filter: grayscale(1); }
 
 .na-intro { margin: 0 0 8px; padding: 0; font: var(--text-body-sm-regular, 400 14px/20px var(--fontFamily)); color: var(--slateTextSubtle); }
 
