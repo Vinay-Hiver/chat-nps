@@ -16,7 +16,6 @@ export function NpsContactRows({ contactId, onOpenAccount }: Props) {
   if (!contact) return null
   const latest = latestForContact(contact.id)
   const account = accountById(contact.accountId)
-  const accNps = account ? accountNps(account.id, CUSTOMERS_PERIOD).nps : null
   return (
     <>
       <Row icon="csat" label="Score">
@@ -29,10 +28,7 @@ export function NpsContactRows({ contactId, onOpenAccount }: Props) {
       </Row>
       {account && (
         <Row icon="building" label="Account">
-          <span className="nps-rp__stack">
-            <button type="button" className="nps-link nps-rp__accname" title={account.name} onClick={() => onOpenAccount(account.id)}>{account.name}</button>
-            <span className="nps-rp__sub">(NPS: <span className={accNps === null ? undefined : `nps-rp__num nps-rp__num--${band(accNps)}`}>{fmtNps(accNps)}</span>)</span>
-          </span>
+          <button type="button" className="nps-link nps-rp__accname" title={account.name} onClick={() => onOpenAccount(account.id)}>{account.name}</button>
         </Row>
       )}
     </>
